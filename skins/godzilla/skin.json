@@ -8,10 +8,12 @@
   "size_multiplier": 2.85,
   "default_persona_id": "assistant",
   "file_anchors": {
-    "eat_x": 0.68,
-    "eat_y": 0.30,
-    "inspect_x": 0.72,
-    "inspect_y": 0.48
+    "eat_x": 0.18,
+    "eat_y": -0.02,
+    "eat_chew_x": 0.06,
+    "eat_chew_y": 0.05,
+    "inspect_x": 0.24,
+    "inspect_y": 0.06
   },
   "state_labels": {
     "speaking": "原子吐息回复",

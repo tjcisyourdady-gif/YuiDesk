@@ -25,7 +25,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "permission_level": "standard",  # readonly | standard | full
     "kimi_cli_path": "",
     "active_persona_id": "assistant",
-    "active_skin_id": "kit_t",
+    "active_skin_id": "gilgamesh_caster",
     "theme": "light",
     "web_search_enabled": False,
     "thinking_enabled": False,
@@ -167,17 +167,17 @@ class Database:
                     "ON CONFLICT(key) DO UPDATE SET value = 'true'"
                 )
 
-            # v1.4.1 一次性迁移：自动为既有用户切换至全新怪物猎人崛起·水芸绘本猫 Kit T. 皮肤（随时可在右键菜单切回橡子艾露猫/巨型哥斯拉/小狐狸/轻音少女）
-            mig_kit_t = conn.execute(
-                "SELECT value FROM settings WHERE key = '_migrated_kit_t_skin_v141'"
+            # v1.5.0 一次性迁移：自动为既有用户默认启用 Fate 贤王吉尔伽美什（C闪），随时可在右键菜单一键切换弓闪/幼闪/绘本蓝猫/艾露猫/巨型哥斯拉
+            mig_gil = conn.execute(
+                "SELECT value FROM settings WHERE key = '_migrated_gilgamesh_caster_v150'"
             ).fetchone()
-            if not mig_kit_t:
+            if not mig_gil:
                 conn.execute(
-                    "INSERT INTO settings (key, value) VALUES ('active_skin_id', '\"kit_t\"') "
-                    "ON CONFLICT(key) DO UPDATE SET value = '\"kit_t\"'"
+                    "INSERT INTO settings (key, value) VALUES ('active_skin_id', '\"gilgamesh_caster\"') "
+                    "ON CONFLICT(key) DO UPDATE SET value = '\"gilgamesh_caster\"'"
                 )
                 conn.execute(
-                    "INSERT INTO settings (key, value) VALUES ('_migrated_kit_t_skin_v141', 'true') "
+                    "INSERT INTO settings (key, value) VALUES ('_migrated_gilgamesh_caster_v150', 'true') "
                     "ON CONFLICT(key) DO UPDATE SET value = 'true'"
                 )
 

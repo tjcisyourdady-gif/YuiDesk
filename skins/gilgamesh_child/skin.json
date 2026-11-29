@@ -1,0 +1,106 @@
+{
+  "id": "gilgamesh_child",
+  "name": "Fate·幼吉尔伽美什（幼闪 · 30 帧精致全动画）",
+  "author": "YuiDesk",
+  "description": "基于 FGO 三破官方原画打造的精致版幼吉尔（子吉尔 / Ko-Gil）：柔顺金发与红宝石大眼、白色敞开连帽衫、黄金叶瓣颈饰、超大黄金腰甲、绯红王披风、迷彩七分裤与银色天之锁，全套 30 帧乖巧腹黑王子动画（裹披风午睡、迷你王之财宝、操纵天之锁）",
+  "render_mode": "image",
+  "accent_color": "#D9383A",
+  "size_multiplier": 1.18,
+  "default_persona_id": "yui_cheerful",
+  "file_anchors": {
+    "eat_x": 0.06,
+    "eat_y": 0.04,
+    "eat_chew_x": 0.02,
+    "eat_chew_y": 0.07,
+    "inspect_x": 0.24,
+    "inspect_y": 0.04
+  },
+  "state_labels": {
+    "thinking": "乖巧思索中",
+    "searching": "开启迷你宝库",
+    "reading": "翻阅王室画册",
+    "speaking": "召唤天之锁",
+    "error": "哎呀出小状况啦",
+    "drag": "哇、被抱起来啦",
+    "pet_head": "开心被摸头",
+    "eat_cake": "吃草莓小蛋糕",
+    "practice_guitar": "舞动天之锁",
+    "study_desk": "整理小宝藏",
+    "tea": "捧金杯喝果汁",
+    "sit_swing": "坐箱子晃腿",
+    "music_dance": "欢快转圈圈",
+    "stretch": "伸个小懒腰",
+    "shy_blush": "红颜美少年害羞",
+    "proud_pose": "小小英雄王"
+  },
+  "care_overrides": {
+    "shop_title": "子吉尔的秘密小宝库与甜点屋（购买后可从背包送给幼闪）",
+    "actions": {
+      "pet": { "name": "温柔摸摸头", "bubble": "嘻嘻，大哥哥/大姐姐的手好温暖呀，谢谢夸奖~" },
+      "praise": { "name": "夸夸小王子", "bubble": "被这么夸奖的话，我可是会有点不好意思的哦♪" },
+      "music": { "name": "欢快转圈圈", "bubble": "披风飘起来啦！陪我一起开心一下吧~" },
+      "sit": { "name": "坐下晃小腿", "bubble": "坐在这里陪你工作，有什么需要随时叫我哦~" },
+      "guitar": { "name": "玩转天之锁", "bubble": "看呀，银色天之锁亮晶晶的！顺便送你 22 枚宝库小金币~" },
+      "study": { "name": "整理小宝藏", "bubble": "把王之财宝里的可爱收藏都整理好啦，经验涨了不少呢！" },
+      "stretch": { "name": "伸个小懒腰", "bubble": "呼哇——伸个懒腰，继续元气满满地帮忙吧！" },
+      "nap": { "name": "裹披风午睡", "bubble": "把大红披风裹成暖暖的小团子睡一觉……Zzz..." }
+    },
+    "items": {
+      "black_tea": { "name": "蜂蜜果汁金杯", "bubble": "酸酸甜甜的好好喝呀！谢谢你专门为我准备~" },
+      "dorayaki": { "name": "松软铜锣烧", "bubble": "哇，好香甜的小点心！比宝库里的还好吃呢！" },
+      "strawberry_cake": { "name": "草莓奶油蛋糕", "bubble": "草莓甜甜的！以后长大了也想天天吃这个呢♪" },
+      "matcha_pudding": { "name": "焦糖布丁杯", "bubble": "duang duang 的好可爱，一口气全吃光啦！" },
+      "coffee_blend": { "name": "热可可特饮", "bubble": "暖呼呼的热可可，喝完干劲十足哦！" },
+      "guitar_pick": { "name": "闪亮宝石胸针", "bubble": "送给我的礼物吗？好开心，我会好好珍藏起来的~" }
+    }
+  },
+  "states": {
+    "idle": "idle.png",
+    "idle_blink": "idle_blink.png",
+    "hover": "hover.png",
+    "drag": "drag.png",
+    "file_catch": "file_catch.png",
+    "eat_open": "eat_open.png",
+    "eat_chew": "eat_chew.png",
+    "inspect_file": "inspect_file.png",
+    "thinking": "thinking.png",
+    "searching": "searching.png",
+    "reading": "reading.png",
+    "speaking": "speaking.png",
+    "happy": "happy.png",
+    "error": "error.png",
+    "sleep": "sleep.png",
+    "tea": "tea.png",
+    "peek_left": "peek_left.png",
+    "peek_right": "peek_right.png",
+    "pet_head": "pet_head.png",
+    "eat_cake": "eat_cake.png",
+    "practice_guitar": "practice_guitar.png",
+    "study_desk": "study_desk.png",
+    "hungry": "hungry.png",
+    "stretch": "stretch.png",
+    "walk_left": "walk_left.png",
+    "walk_right": "walk_right.png",
+    "sit_swing": "sit_swing.png",
+    "music_dance": "music_dance.png",
+    "shy_blush": "shy_blush.png",
+    "proud_pose": "proud_pose.png"
+  },
+  "bubbles": {
+    "idle": [
+      "你好呀！我是幼年的吉尔伽美什，请多指教哦♪",
+      "把文件拖给我，我会乖乖捧在手里帮你看，或者一口吃掉哦~",
+      "真不想变成以后那个狂妄的大人呢……右键也能切到贤王和弓闪哦！",
+      "累了的话点「养成」，陪我裹着披风吃点心吧~"
+    ],
+    "happy": [
+      "太好啦，顺利完成咯！是不是超棒的？"
+    ],
+    "error": [
+      "哎呀，好像连不上 Kimi 啦，右键我一起检查一下设置吧~"
+    ],
+    "sleep": [
+      "裹着大红披风好暖和呀……有事随时叫醒我哦……"
+    ]
+  }
+}

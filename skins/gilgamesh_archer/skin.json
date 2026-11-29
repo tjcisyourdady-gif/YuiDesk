@@ -1,0 +1,106 @@
+{
+  "id": "gilgamesh_archer",
+  "name": "Fate·英雄王吉尔伽美什（弓闪 · 30 帧精致全动画）",
+  "author": "YuiDesk",
+  "description": "基于 FGO 二破经典官方原画打造的精致版英雄王吉尔伽美什（Archer）：璀璨全套黄金重铠、藏蓝巴比伦纹饰、飘逸赤红腰布、竖起金发与血红蛇瞳，全套 30 帧英雄王专属动画（王之财宝、乖离剑 Ea、黄金圣杯品酒、傲慢巡视）",
+  "render_mode": "image",
+  "accent_color": "#E5B429",
+  "size_multiplier": 1.24,
+  "default_persona_id": "assistant",
+  "file_anchors": {
+    "eat_x": 0.08,
+    "eat_y": -0.02,
+    "eat_chew_x": 0.03,
+    "eat_chew_y": 0.04,
+    "inspect_x": 0.26,
+    "inspect_y": 0.04
+  },
+  "state_labels": {
+    "thinking": "俯瞰世间万象",
+    "searching": "开启王之财宝",
+    "reading": "审视典籍宝具",
+    "speaking": "王之财宝齐射",
+    "error": "竟敢令王蒙尘",
+    "drag": "放肆！竟敢拎本王",
+    "pet_head": "姑且饶你不敬",
+    "eat_cake": "享用至臻甜点",
+    "practice_guitar": "拔出乖离剑 Ea",
+    "study_desk": "清点王之财宝",
+    "tea": "黄金圣杯品酒",
+    "sit_swing": "王座翘腿俯视",
+    "music_dance": "愉悦高歌举杯",
+    "stretch": "活动金甲筋骨",
+    "shy_blush": "英雄王微窘",
+    "proud_pose": "人类最古之王"
+  },
+  "care_overrides": {
+    "shop_title": "王之财宝（Gate of Babylon）珍馐赏赐栏",
+    "actions": {
+      "pet": { "name": "大胆顺毛", "bubble": "哼，敢碰本王的头顶……胆量倒还不算太差，杂修。" },
+      "praise": { "name": "跪拜赞颂", "bubble": "哈哈哈哈！不错，这才是取悦本王的正确姿态！" },
+      "music": { "name": "愉悦举杯", "bubble": "佳酿配雅乐，今日便赐你一同享乐的殊荣！" },
+      "sit": { "name": "王座翘腿", "bubble": "这世间万物原本皆归本王所有，坐看风云罢了。" },
+      "guitar": { "name": "展示乖离剑 Ea", "bubble": "能亲眼目睹乖离剑之辉，是你莫大的荣幸！赏你 22 枚金币。" },
+      "study": { "name": "清点王之财宝", "bubble": "天下所有宝具的原典尽在王之财宝之中，区区小事易如反掌。" },
+      "stretch": { "name": "舒展金甲", "bubble": "稍微热身一下，好久没有值得本王认真的对手了。" },
+      "nap": { "name": "王之小憩", "bubble": "无聊透顶……本王先眯一会儿，有乐子再叫醒我。" }
+    },
+    "items": {
+      "black_tea": { "name": "王之黄金佳酿", "bubble": "嗯，这醇度勉强够格倒入本王的黄金圣杯。" },
+      "dorayaki": { "name": "金箔御点", "bubble": "区区俗世点心……味道倒是意外地不赖。" },
+      "strawberry_cake": { "name": "皇家红宝石蛋糕", "bubble": "色泽如本王红瞳般耀眼，姑且赏脸品尝一番。" },
+      "matcha_pudding": { "name": "琉璃蜜冻", "bubble": "尚算精致，准你再接再厉。" },
+      "coffee_blend": { "name": "极品红酒醇酿", "bubble": "哈哈哈哈！够劲！这才配得上英雄王！" },
+      "guitar_pick": { "name": "黄金宝具原典", "bubble": "哦？竟把宝物献给宝库之主，倒是有趣的杂修。" }
+    }
+  },
+  "states": {
+    "idle": "idle.png",
+    "idle_blink": "idle_blink.png",
+    "hover": "hover.png",
+    "drag": "drag.png",
+    "file_catch": "file_catch.png",
+    "eat_open": "eat_open.png",
+    "eat_chew": "eat_chew.png",
+    "inspect_file": "inspect_file.png",
+    "thinking": "thinking.png",
+    "searching": "searching.png",
+    "reading": "reading.png",
+    "speaking": "speaking.png",
+    "happy": "happy.png",
+    "error": "error.png",
+    "sleep": "sleep.png",
+    "tea": "tea.png",
+    "peek_left": "peek_left.png",
+    "peek_right": "peek_right.png",
+    "pet_head": "pet_head.png",
+    "eat_cake": "eat_cake.png",
+    "practice_guitar": "practice_guitar.png",
+    "study_desk": "study_desk.png",
+    "hungry": "hungry.png",
+    "stretch": "stretch.png",
+    "walk_left": "walk_left.png",
+    "walk_right": "walk_right.png",
+    "sit_swing": "sit_swing.png",
+    "music_dance": "music_dance.png",
+    "shy_blush": "shy_blush.png",
+    "proud_pose": "proud_pose.png"
+  },
+  "bubbles": {
+    "idle": [
+      "杂修，竟敢让本王亲自屈尊驻守你的桌面，还不快献上有趣之事？",
+      "把文件扔给本王，是纳入王之财宝研读，还是直接啃碎，随你便。",
+      "区区凡俗之事，在王之财宝面前不过弹指一挥！",
+      "右键「切换角色形象」可随时切换贤王闪与幼闪形态。"
+    ],
+    "happy": [
+      "哈哈哈哈！愉悦！真是令人愉悦的成果！"
+    ],
+    "error": [
+      "啧，魔力回路断了？杂修快右键检查 Kimi 设置！"
+    ],
+    "sleep": [
+      "无趣至极……本王先小憩片刻，莫要喧哗。"
+    ]
+  }
+}

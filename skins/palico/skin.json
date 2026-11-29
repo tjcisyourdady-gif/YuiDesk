@@ -8,10 +8,12 @@
   "size_multiplier": 1.18,
   "default_persona_id": "yui_cheerful",
   "file_anchors": {
-    "eat_x": 0.66,
-    "eat_y": 0.34,
-    "inspect_x": 0.72,
-    "inspect_y": 0.52
+    "eat_x": 0.16,
+    "eat_y": 0.08,
+    "eat_chew_x": 0.04,
+    "eat_chew_y": 0.09,
+    "inspect_x": 0.24,
+    "inspect_y": 0.04
   },
   "state_labels": {
     "speaking": "吹奏回复笛",

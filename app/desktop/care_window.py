@@ -5,7 +5,7 @@ from __future__ import annotations
 import ctypes
 import os
 
-from PySide6.QtCore import QRect, Qt, QTimer, QUrl
+from PySide6.QtCore import QRect, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QCloseEvent
 from PySide6.QtWebEngineCore import QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -13,6 +13,8 @@ from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
 
 class CareWindow(QWidget):
+    care_shown = Signal()
+    care_hidden = Signal()
     CARD_WIDTH = 360
     CARD_HEIGHT = 480
 
@@ -122,10 +124,17 @@ class CareWindow(QWidget):
             QTimer.singleShot(0, self._ensure_desktop_layer)
         self.activateWindow()
         self.refresh()
+        self.care_shown.emit()
+
+    def hide_panel(self) -> None:
+        was_vis = self.isVisible()
+        self.hide()
+        if was_vis:
+            self.care_hidden.emit()
 
     def toggle_near_pet(self, pet_widget: QWidget) -> None:
         if self.isVisible():
-            self.hide()
+            self.hide_panel()
         else:
             self.show_near_pet(pet_widget)
 
@@ -136,4 +145,4 @@ class CareWindow(QWidget):
 
     def closeEvent(self, event: QCloseEvent) -> None:  # type: ignore[override]
         event.ignore()
-        self.hide()
+        self.hide_panel()

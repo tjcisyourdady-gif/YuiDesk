@@ -1,0 +1,106 @@
+{
+  "id": "gilgamesh_caster",
+  "name": "Fate·贤王吉尔伽美什（C闪 · 30 帧精致全动画）",
+  "author": "YuiDesk",
+  "description": "基于 FGO 三破官方原画打造的精致版《绝对魔兽战线巴比伦尼亚》乌鲁克贤王吉尔伽美什（Caster）：白蓝双角头巾、紫宝石额链、雕刻粘土板与蓝金战斧、白金王袍，全套 30 帧乌鲁克贤王专属动画（批阅粘土板、千里眼、王之号炮、战斧演武、举杯庆典、过劳晕倒）",
+  "render_mode": "image",
+  "accent_color": "#D4A024",
+  "size_multiplier": 1.24,
+  "default_persona_id": "assistant",
+  "file_anchors": {
+    "eat_x": 0.08,
+    "eat_y": 0.00,
+    "eat_chew_x": 0.03,
+    "eat_chew_y": 0.06,
+    "inspect_x": 0.25,
+    "inspect_y": 0.02
+  },
+  "state_labels": {
+    "thinking": "审阅乌鲁克政令",
+    "searching": "发动千里眼",
+    "reading": "研读粘土板",
+    "speaking": "咏唱王之号炮",
+    "error": "过劳晕倒了",
+    "drag": "杂修放手！",
+    "pet_head": "罕见允准顺毛",
+    "eat_cake": "品尝乌鲁克蜜糕",
+    "practice_guitar": "王之战斧演武",
+    "study_desk": "批阅粘土板",
+    "tea": "品饮圣杯香茗",
+    "sit_swing": "神塔阶梯小憩",
+    "music_dance": "乌鲁克庆典举杯",
+    "stretch": "批完政务伸懒腰",
+    "shy_blush": "傲娇别过头",
+    "proud_pose": "乌鲁克贤王降临"
+  },
+  "care_overrides": {
+    "shop_title": "乌鲁克王城宝库与茶歇供给（购买后可从背包呈献给贤王吉尔伽美什）",
+    "actions": {
+      "pet": { "name": "轻抚贤王", "bubble": "哼，念在今日政务顺遂，仅此一次准许你放肆。" },
+      "praise": { "name": "赞颂贤王", "bubble": "理所当然！本王治下的乌鲁克，自当繁盛千秋！" },
+      "music": { "name": "乌鲁克庆典举杯", "bubble": "来，共饮此杯！为今日的战果献上欢呼吧！" },
+      "sit": { "name": "神塔阶梯小憩", "bubble": "暂且在阶梯上歇息片刻，下一批粘土板待会儿再审。" },
+      "guitar": { "name": "王之战斧演武", "bubble": "莫忘了本王即便身为 Caster，挥斧亦无人可挡！赏赐 22 枚金币。" },
+      "study": { "name": "批阅粘土板", "bubble": "区区数百块粘土板而已……本王连夜也能尽数批完！" },
+      "stretch": { "name": "舒展筋骨", "bubble": "唔……连审三日政令，确实该稍微活动一下筋骨了。" },
+      "nap": { "name": "闭目养神", "bubble": "本王只是小憩片刻，绝非过劳……Zzz..." }
+    },
+    "items": {
+      "black_tea": { "name": "乌鲁克香料茶", "bubble": "香气醇厚，勉强合本王心意，精力恢复了不少。" },
+      "dorayaki": { "name": "黄金蜂蜜饼", "bubble": "甜蜜不腻，当作批阅粘土板时的茶点正好。" },
+      "strawberry_cake": { "name": "王庭蜜果蛋糕", "bubble": "哦？这份献礼倒还算精致，本王便收下了。" },
+      "matcha_pudding": { "name": "美索不达米亚甜酪", "bubble": "冰凉顺滑，暑气顿消。" },
+      "coffee_blend": { "name": "乌鲁克提神浓酿", "bubble": "喝完这杯，今晚再批三百块粘土板也不在话下！" },
+      "guitar_pick": { "name": "青金石王印", "bubble": "竟献上如此成色的青金石……哼，算你有些眼光。" }
+    }
+  },
+  "states": {
+    "idle": "idle.png",
+    "idle_blink": "idle_blink.png",
+    "hover": "hover.png",
+    "drag": "drag.png",
+    "file_catch": "file_catch.png",
+    "eat_open": "eat_open.png",
+    "eat_chew": "eat_chew.png",
+    "inspect_file": "inspect_file.png",
+    "thinking": "thinking.png",
+    "searching": "searching.png",
+    "reading": "reading.png",
+    "speaking": "speaking.png",
+    "happy": "happy.png",
+    "error": "error.png",
+    "sleep": "sleep.png",
+    "tea": "tea.png",
+    "peek_left": "peek_left.png",
+    "peek_right": "peek_right.png",
+    "pet_head": "pet_head.png",
+    "eat_cake": "eat_cake.png",
+    "practice_guitar": "practice_guitar.png",
+    "study_desk": "study_desk.png",
+    "hungry": "hungry.png",
+    "stretch": "stretch.png",
+    "walk_left": "walk_left.png",
+    "walk_right": "walk_right.png",
+    "sit_swing": "sit_swing.png",
+    "music_dance": "music_dance.png",
+    "shy_blush": "shy_blush.png",
+    "proud_pose": "proud_pose.png"
+  },
+  "bubbles": {
+    "idle": [
+      "杂修，今日乌鲁克的政务与委托皆呈上来吧。",
+      "把文件直接拖给本王，是以千里眼审阅，还是直接销毁，由你定夺。",
+      "莫要让本王久等，右键「切换角色形象」亦可召来全盛弓闪与幼闪。",
+      "若疲惫了便点「养成」，陪本王在乌鲁克共饮一杯吧。"
+    ],
+    "happy": [
+      "干得漂亮！此乃乌鲁克之荣光！"
+    ],
+    "error": [
+      "唔……连不上 Kimi 魔力回路了，杂修快右键检查设置！"
+    ],
+    "sleep": [
+      "本王暂且闭目养神片刻……有急务再唤我。"
+    ]
+  }
+}

@@ -25,6 +25,218 @@ class _SHFILEOPSTRUCTW(ctypes.Structure):
     ]
 
 
+class _SHFILEINFOW(ctypes.Structure):
+    _fields_ = [
+        ("hIcon", ctypes.wintypes.HICON),
+        ("iIcon", ctypes.c_int),
+        ("dwAttributes", ctypes.wintypes.DWORD),
+        ("szDisplayName", ctypes.c_wchar * 260),
+        ("szTypeName", ctypes.c_wchar * 80),
+    ]
+
+
+class _ICONINFO(ctypes.Structure):
+    _fields_ = [
+        ("fIcon", ctypes.wintypes.BOOL),
+        ("xHotspot", ctypes.wintypes.DWORD),
+        ("yHotspot", ctypes.wintypes.DWORD),
+        ("hbmMask", ctypes.wintypes.HBITMAP),
+        ("hbmColor", ctypes.wintypes.HBITMAP),
+    ]
+
+
+class _BITMAP(ctypes.Structure):
+    _fields_ = [
+        ("bmType", ctypes.c_long),
+        ("bmWidth", ctypes.c_long),
+        ("bmHeight", ctypes.c_long),
+        ("bmWidthBytes", ctypes.c_long),
+        ("bmPlanes", ctypes.c_uint16),
+        ("bmBitsPixel", ctypes.c_uint16),
+        ("bmBits", ctypes.c_void_p),
+    ]
+
+
+class _BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [
+        ("biSize", ctypes.wintypes.DWORD),
+        ("biWidth", ctypes.c_long),
+        ("biHeight", ctypes.c_long),
+        ("biPlanes", ctypes.c_uint16),
+        ("biBitCount", ctypes.c_uint16),
+        ("biCompression", ctypes.wintypes.DWORD),
+        ("biSizeImage", ctypes.wintypes.DWORD),
+        ("biXPelsPerMeter", ctypes.c_long),
+        ("biYPelsPerMeter", ctypes.c_long),
+        ("biClrUsed", ctypes.wintypes.DWORD),
+        ("biClrImportant", ctypes.wintypes.DWORD),
+    ]
+
+
+class _GUID(ctypes.Structure):
+    _fields_ = [
+        ("Data1", ctypes.c_uint32),
+        ("Data2", ctypes.c_uint16),
+        ("Data3", ctypes.c_uint16),
+        ("Data4", ctypes.c_ubyte * 8),
+    ]
+
+
+def _hicon_to_qpixmap(hicon: int) -> QPixmap:
+    """将 Windows HICON 原生转换为带完整 32 位透明通道的 QPixmap."""
+    if not hicon or os.name != "nt":
+        return QPixmap()
+    user32 = ctypes.windll.user32
+    gdi32 = ctypes.windll.gdi32
+    ii = _ICONINFO()
+    if not user32.GetIconInfo(ctypes.wintypes.HICON(hicon), ctypes.byref(ii)):
+        return QPixmap()
+    hdc = user32.GetDC(0)
+    try:
+        hbm = ii.hbmColor or ii.hbmMask
+        if not hbm:
+            return QPixmap()
+        bm = _BITMAP()
+        if not gdi32.GetObjectW(ctypes.wintypes.HGDIOBJ(hbm), ctypes.sizeof(bm), ctypes.byref(bm)):
+            return QPixmap()
+        w = int(bm.bmWidth)
+        h = int(bm.bmHeight) if ii.hbmColor else int(bm.bmHeight // 2)
+        if w <= 0 or h <= 0:
+            return QPixmap()
+
+        bmi = _BITMAPINFOHEADER()
+        bmi.biSize = ctypes.sizeof(_BITMAPINFOHEADER)
+        bmi.biWidth = w
+        bmi.biHeight = -h  # 自顶向下扫描，匹配 QImage 坐标
+        bmi.biPlanes = 1
+        bmi.biBitCount = 32
+        bmi.biCompression = 0  # BI_RGB
+
+        buf = (ctypes.c_ubyte * (w * h * 4))()
+        if ii.hbmColor:
+            rows = gdi32.GetDIBits(
+                ctypes.wintypes.HDC(hdc),
+                ctypes.wintypes.HBITMAP(ii.hbmColor),
+                0,
+                h,
+                buf,
+                ctypes.byref(bmi),
+                0,
+            )
+            if rows == 0:
+                return QPixmap()
+            raw = bytearray(buf)
+            # 若旧式 24-bit 图标全透明通道为 0，则结合 hbmMask 恢复真实透明抠图
+            has_alpha = any(raw[i] != 0 for i in range(3, len(raw), 4))
+            if not has_alpha and ii.hbmMask:
+                mbuf = (ctypes.c_ubyte * (w * h * 4))()
+                if gdi32.GetDIBits(
+                    ctypes.wintypes.HDC(hdc),
+                    ctypes.wintypes.HBITMAP(ii.hbmMask),
+                    0,
+                    h,
+                    mbuf,
+                    ctypes.byref(bmi),
+                    0,
+                ):
+                    for i in range(0, len(raw), 4):
+                        raw[i + 3] = 0 if mbuf[i] > 127 else 255
+            else:
+                # 保证可见像素不发黑
+                pass
+            qimg = QImage(bytes(raw), w, h, w * 4, QImage.Format.Format_ARGB32).copy()
+            return QPixmap.fromImage(qimg)
+        return QPixmap()
+    finally:
+        if ii.hbmColor:
+            gdi32.DeleteObject(ctypes.wintypes.HGDIOBJ(ii.hbmColor))
+        if ii.hbmMask:
+            gdi32.DeleteObject(ctypes.wintypes.HGDIOBJ(ii.hbmMask))
+        if hdc:
+            user32.ReleaseDC(0, ctypes.wintypes.HDC(hdc))
+
+
+def _extract_win_shell_icon_pixmap(file_path: str) -> QPixmap:
+    """提取与 Windows 资源管理器完全一致的高清原生文件图标（优先 48x48 SHIL_EXTRALARGE，回退 SHIL_LARGE）."""
+    if os.name != "nt" or not file_path:
+        return QPixmap()
+    try:
+        shell32 = ctypes.windll.shell32
+        user32 = ctypes.windll.user32
+        shfi = _SHFILEINFOW()
+        SHGFI_SYSICONINDEX = 0x00004000
+        SHGFI_ICON = 0x000000100
+        SHGFI_LARGEICON = 0x000000000
+        SHGFI_USEFILEATTRIBUTES = 0x000000010
+        flags = SHGFI_SYSICONINDEX
+        attrs = 0
+        if not Path(file_path).exists():
+            flags |= SHGFI_USEFILEATTRIBUTES
+            attrs = 0x80  # FILE_ATTRIBUTE_NORMAL
+
+        # 优先走 SHGetImageList(SHIL_EXTRALARGE = 2) 获取 48x48 高清资源管理器图标
+        res = shell32.SHGetFileInfoW(
+            ctypes.c_wchar_p(file_path),
+            ctypes.wintypes.DWORD(attrs),
+            ctypes.byref(shfi),
+            ctypes.sizeof(shfi),
+            ctypes.c_uint(flags),
+        )
+        if res:
+            # IID_IImageList = {46EB5926-582E-4017-9FDF-E8998DAA0950}
+            iid_iml = _GUID(
+                0x46EB5926,
+                0x582E,
+                0x4017,
+                (ctypes.c_ubyte * 8)(0x9F, 0xDF, 0xE8, 0x99, 0x8D, 0xAA, 0x09, 0x50),
+            )
+            iml_ptr = ctypes.c_void_p()
+            # SHIL_EXTRALARGE = 2 (48x48), 失败回退 SHIL_LARGE = 0 (32x32)
+            for shil in (2, 0):
+                hr = shell32.SHGetImageList(ctypes.c_int(shil), ctypes.byref(iid_iml), ctypes.byref(iml_ptr))
+                if hr == 0 and iml_ptr.value:
+                    try:
+                        vtable = ctypes.cast(iml_ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+                        # IImageList::Release (index 2), GetIcon (index 10)
+                        get_icon_fn = ctypes.WINFUNCTYPE(
+                            ctypes.c_long,
+                            ctypes.c_void_p,
+                            ctypes.c_int,
+                            ctypes.c_uint,
+                            ctypes.POINTER(ctypes.wintypes.HICON),
+                        )(vtable[10])
+                        hicon = ctypes.wintypes.HICON()
+                        if get_icon_fn(iml_ptr, int(shfi.iIcon), 0x00000001, ctypes.byref(hicon)) == 0 and hicon.value:
+                            try:
+                                pix = _hicon_to_qpixmap(int(hicon.value))
+                                if not pix.isNull():
+                                    return pix
+                            finally:
+                                user32.DestroyIcon(hicon)
+                    finally:
+                        release_fn = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtable[2])
+                        release_fn(iml_ptr)
+                        iml_ptr = ctypes.c_void_p()
+
+        # 兜底：直接通过 SHGetFileInfoW(SHGFI_ICON | SHGFI_LARGEICON) 获取 HICON
+        shfi2 = _SHFILEINFOW()
+        f2 = SHGFI_ICON | SHGFI_LARGEICON | (SHGFI_USEFILEATTRIBUTES if not Path(file_path).exists() else 0)
+        if shell32.SHGetFileInfoW(
+            ctypes.c_wchar_p(file_path),
+            ctypes.wintypes.DWORD(attrs),
+            ctypes.byref(shfi2),
+            ctypes.sizeof(shfi2),
+            ctypes.c_uint(f2),
+        ) and shfi2.hIcon:
+            try:
+                return _hicon_to_qpixmap(int(shfi2.hIcon))
+            finally:
+                user32.DestroyIcon(ctypes.wintypes.HICON(shfi2.hIcon))
+    except Exception:
+        pass
+    return QPixmap()
+
+
 def _move_to_recycle_bin(file_path: str) -> bool:
     """安全移入 Windows 回收站（可随时还原，绝不永久删除）."""
     if os.name != "nt" or not file_path or not Path(file_path).exists():
@@ -45,12 +257,14 @@ from PySide6.QtGui import (
     QColor,
     QCursor,
     QFont,
+    QImage,
     QLinearGradient,
     QMovie,
     QPainter,
     QPainterPath,
     QPen,
     QPixmap,
+    QRadialGradient,
 )
 from PySide6.QtWidgets import (
     QApplication,
@@ -92,10 +306,12 @@ class PetWindow(QWidget):
         self._icon_provider = QFileIconProvider()
 
         self._state = "idle"
+        self._state_entered_at = time.perf_counter()
         self._idle_submode = "normal"  # normal | guitar | tea
         self._start_time = time.perf_counter()
         self._last_interaction = time.perf_counter()
         self._state_reset_at = 0.0
+        self._attached_panel_open = False
 
         self._bubble_text = ""
         self._bubble_until = 0.0
@@ -417,10 +633,26 @@ class PetWindow(QWidget):
     def set_hungry_flag(self, is_hungry: bool) -> None:
         self._is_hungry = bool(is_hungry)
 
+    def set_attached_panel_open(self, opened: bool) -> None:
+        """对话框或养成窗口打开时暂停自动漫游，避免桌宠拖着对话框到处乱跑."""
+        self._attached_panel_open = bool(opened)
+        if self._attached_panel_open and (self._walk_dir != 0 or self._state in ("walk_left", "walk_right")):
+            self._walk_dir = 0
+            self._walk_until = 0.0
+            self._state_reset_at = 0.0
+            self._state = f"peek_{self._edge_side}" if self._edge_side else "idle"
+            self._state_entered_at = time.perf_counter()
+            self._reload_media_for_state(self._state)
+            self.update()
+
     def set_timed_state(self, state: str, bubble_text: str = "", duration: float = 3.8) -> None:
         """播放固定时长的养成专属动画，结束后自动恢复待机或扒边状态."""
         now = time.perf_counter()
         self._last_interaction = now
+        if state in ("walk_left", "walk_right") and self._attached_panel_open:
+            state = "idle"
+        if state != self._state:
+            self._state_entered_at = now
         self._state = state
         self._state_reset_at = now + max(1.5, duration)
         if state in ("walk_left", "walk_right"):
@@ -439,6 +671,10 @@ class PetWindow(QWidget):
     def set_state(self, state: str, bubble_text: str = "") -> None:
         now = time.perf_counter()
         self._last_interaction = now
+        if state in ("walk_left", "walk_right") and self._attached_panel_open:
+            state = "idle"
+        if state != self._state or state == "happy":
+            self._state_entered_at = now
         self._state = state
         if state in ("walk_left", "walk_right"):
             self._edge_side = None
@@ -572,8 +808,13 @@ class PetWindow(QWidget):
                         short = fname[:10] + ("..." if len(fname) > 10 else "")
                         self.show_bubble(f"正在吃 ({self._eat_index + 1}/{self._eat_total}) {short}", duration=2.3)
 
-        # 桌面自由散步推进
-        if self._state in ("walk_left", "walk_right") and not self._dragging and self._walk_dir != 0:
+        # 桌面自由散步推进（对话框/养成窗口打开期间自动暂停，避免带着对话框跑）
+        if (
+            self._state in ("walk_left", "walk_right")
+            and not self._dragging
+            and not self._attached_panel_open
+            and self._walk_dir != 0
+        ):
             dt = max(0.0, min(0.08, now - self._walk_last_tick))
             self._walk_last_tick = now
             self._walk_accum_x += self._walk_dir * self._walk_speed * dt
@@ -632,6 +873,8 @@ class PetWindow(QWidget):
 
     def _start_stroll(self, direction: int | None = None, duration: float | None = None) -> None:
         """启动桌面自由散步动作."""
+        if self._attached_panel_open:
+            return
         now = time.perf_counter()
         if direction is None:
             screen = QApplication.primaryScreen()
@@ -665,6 +908,7 @@ class PetWindow(QWidget):
         roll = random.random()
         if (
             self._settings.get("pet_auto_walk", True)
+            and not self._attached_panel_open
             and self._edge_side is None
             and roll < 0.22
         ):
@@ -808,9 +1052,14 @@ class PetWindow(QWidget):
             scale_y = 1.0 + puff * 0.024
             rot = math.sin(t * 2.4) * 2.2
         elif self._state == "thinking":
-            rot = 3.5 + math.sin(t * 1.8) * 1.8
+            rot = 3.2 + math.sin(t * 2.2) * 2.4
+            dy = math.sin(t * 2.8) * 2.2
         elif self._state == "searching":
-            rot = math.sin(t * 3.2) * 4.0
+            rot = math.sin(t * 3.6) * 4.5
+            dy = -abs(math.sin(t * 3.6)) * 2.8
+        elif self._state == "reading":
+            rot = math.sin(t * 2.4) * 2.2
+            dy = math.sin(t * 2.4) * 1.6
         elif self._state == "error":
             dx = math.sin(t * 34.0) * 2.4
         elif self._state == "sleep":
@@ -856,6 +1105,9 @@ class PetWindow(QWidget):
             cx = pet_rect.center().x() + dx
             cy = pet_rect.bottom() - scaled.height() / 2.0 - 6.0 + dy
 
+        # 状态后景光环（思考/检索/阅读/出结果欢呼时的灵动氛围光环）
+        self._paint_state_vfx_back(painter, cx, cy, scaled.width(), scaled.height(), t)
+
         painter.save()
         painter.translate(cx, cy)
         painter.rotate(rot)
@@ -863,12 +1115,216 @@ class PetWindow(QWidget):
         painter.drawPixmap(int(-scaled.width() / 2), int(-scaled.height() / 2), scaled)
         painter.restore()
 
+        # 状态前景特效（思考气泡与灵光星、扫描粒子、说话声波、出结果金色礼花爆发）
+        self._paint_state_vfx_front(painter, cx, cy, scaled.width(), scaled.height(), t)
+
         # 吃掉动画：在空手双掌正中绘制真实文件图标，逐口啃出牙印缺口并飞出碎屑
         if self._state == "eating" and self._eat_queue:
             self._paint_eating_file_icon(painter, cx, cy, scaled.width(), scaled.height(), t)
         # 读取研究动画：在伸出的右掌心上稳稳托着真实文件图标（多文件呈扇形叠放）
         elif (self._state in ("inspect_file", "reading")) and self._inspect_icons:
             self._paint_inspecting_file_icon(painter, cx, cy, scaled.width(), scaled.height(), t)
+
+    def _draw_four_point_star(
+        self, painter: QPainter, x: float, y: float, r: float, color: QColor
+    ) -> None:
+        """绘制精致四角星芒."""
+        path = QPainterPath()
+        inner = r * 0.30
+        pts = [
+            (0.0, -r),
+            (inner, -inner),
+            (r, 0.0),
+            (inner, inner),
+            (0.0, r),
+            (-inner, inner),
+            (-r, 0.0),
+            (-inner, -inner),
+        ]
+        path.moveTo(x + pts[0][0], y + pts[0][1])
+        for px, py in pts[1:]:
+            path.lineTo(x + px, y + py)
+        path.closeSubpath()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color)
+        painter.drawPath(path)
+
+    def _skin_accent(self) -> QColor:
+        c = QColor(str((self._skin or {}).get("accent_color") or "#E56B4D"))
+        return c if c.isValid() else QColor("#E56B4D")
+
+    def _paint_state_vfx_back(
+        self, painter: QPainter, cx: float, cy: float, char_w: int, char_h: int, t: float
+    ) -> None:
+        """在角色身后绘制柔和呼吸光环/扫描波纹/出结果礼花冲击环."""
+        state = self._state
+        if state not in ("thinking", "searching", "reading", "speaking", "happy"):
+            return
+        accent = self._skin_accent()
+        painter.save()
+        if state == "thinking":
+            pulse = 0.88 + 0.12 * math.sin(t * 3.0)
+            rad = max(char_w, char_h) * 0.44 * pulse
+            grad = QRadialGradient(QPointF(cx, cy - char_h * 0.08), rad)
+            c1 = QColor(accent)
+            c1.setAlpha(48)
+            c2 = QColor(accent)
+            c2.setAlpha(0)
+            grad.setColorAt(0.0, c1)
+            grad.setColorAt(1.0, c2)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(grad)
+            painter.drawEllipse(QPointF(cx, cy - char_h * 0.08), rad, rad)
+        elif state == "searching":
+            # 两道交替扩散的雷达检索波纹环
+            for i in range(2):
+                p = ((t * 0.85) + i * 0.5) % 1.0
+                r = char_w * (0.28 + p * 0.34)
+                col = QColor(accent)
+                col.setAlpha(int((1.0 - p) * 145))
+                painter.setPen(QPen(col, 2.0, Qt.PenStyle.DashLine))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(QPointF(cx, cy - char_h * 0.04), r, r * 0.88)
+        elif state == "happy":
+            age = max(0.0, time.perf_counter() - self._state_entered_at)
+            if age < 1.05:
+                p = age / 1.05
+                r = char_w * (0.22 + p * 0.46)
+                ring_col = QColor(255, 209, 92, int((1.0 - p) * 210))
+                painter.setPen(QPen(ring_col, 3.0 * (1.0 - p * 0.5)))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(QPointF(cx, cy - char_h * 0.04), r, r)
+            # 温暖金色喜悦背光
+            glow_r = max(char_w, char_h) * 0.46
+            grad = QRadialGradient(QPointF(cx, cy - char_h * 0.06), glow_r)
+            grad.setColorAt(0.0, QColor(255, 224, 130, 62))
+            grad.setColorAt(1.0, QColor(255, 224, 130, 0))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(grad)
+            painter.drawEllipse(QPointF(cx, cy - char_h * 0.06), glow_r, glow_r)
+        painter.restore()
+
+    def _paint_state_vfx_front(
+        self, painter: QPainter, cx: float, cy: float, char_w: int, char_h: int, t: float
+    ) -> None:
+        """在角色周围绘制思考云朵+跳动三点、检索飞星、阅读光符、输出声波、出结果礼花爆发."""
+        state = self._state
+        if state not in ("thinking", "searching", "reading", "speaking", "happy"):
+            return
+        accent = self._skin_accent()
+        painter.save()
+        if state == "thinking":
+            # 右上方精致思考云泡 + 依次弹跳的 3 个思考小圆点 + 2 颗缓慢闪烁的灵感星
+            bx = cx + char_w * 0.30
+            by = cy - char_h * 0.38 + math.sin(t * 3.0) * 2.5
+            # 衔接小气泡
+            painter.setPen(QPen(QColor(accent.red(), accent.green(), accent.blue(), 165), 1.3))
+            painter.setBrush(QColor(255, 253, 248, 242))
+            painter.drawEllipse(QPointF(bx - 16, by + 16), 3.4, 3.4)
+            painter.drawEllipse(QPointF(bx - 10, by + 10), 4.8, 4.8)
+            pill = QRectF(bx - 8, by - 12, 34, 20)
+            painter.drawRoundedRect(pill, 10, 10)
+            # 三个依次跳动的思考点
+            painter.setPen(Qt.PenStyle.NoPen)
+            for idx in range(3):
+                phase = (t * 4.5 - idx * 0.65) % (math.pi * 2)
+                bounce = max(0.0, math.sin(phase)) * 3.6
+                dot_col = QColor(accent)
+                dot_col.setAlpha(155 + int(bounce * 25))
+                painter.setBrush(dot_col)
+                painter.drawEllipse(QPointF(pill.left() + 8.5 + idx * 8.5, pill.center().y() - bounce * 0.7), 2.5, 2.5)
+            # 左上角两颗微闪的灵感四角星
+            for sx, sy, sp, sz in [
+                (cx - char_w * 0.34, cy - char_h * 0.34, 3.2, 6.2),
+                (cx - char_w * 0.42, cy - char_h * 0.18, 4.4, 4.5),
+            ]:
+                tw = 0.55 + 0.45 * math.sin(t * sp)
+                self._draw_four_point_star(painter, sx, sy, sz * tw, QColor(255, 210, 88, int(230 * tw)))
+
+        elif state == "searching":
+            # 3 颗围绕旋转的发光侦察光点
+            for i in range(3):
+                ang = t * 2.8 + i * (math.pi * 2 / 3)
+                ox = cx + math.cos(ang) * char_w * 0.42
+                oy = cy - char_h * 0.06 + math.sin(ang) * char_h * 0.32
+                col = QColor(accent if i % 2 == 0 else "#FFD166")
+                col.setAlpha(220)
+                self._draw_four_point_star(painter, ox, oy, 5.5, col)
+
+        elif state == "reading":
+            # 缓缓上升的柔和阅读星符，表现专注消化内容
+            for i in range(4):
+                p = ((t * 0.55) + i * 0.25) % 1.0
+                side = -1 if i % 2 == 0 else 1
+                rx = cx + side * char_w * (0.28 + 0.10 * math.sin(p * 6.0 + i))
+                ry = cy + char_h * 0.10 - p * char_h * 0.52
+                alpha = int(math.sin(p * math.pi) * 225)
+                col = QColor(255, 206, 94, alpha) if i % 2 == 0 else QColor(accent.red(), accent.green(), accent.blue(), alpha)
+                self._draw_four_point_star(painter, rx, ry, 4.8 + (i % 2) * 1.4, col)
+
+        elif state == "speaking":
+            # 角色侧边 3 条律动声波弧 + 漂浮小音符/灵光点（正在流式输出回复）
+            wx = cx + char_w * 0.36
+            wy = cy - char_h * 0.16
+            for i in range(3):
+                bar_p = 0.35 + 0.65 * abs(math.sin(t * 7.5 - i * 0.75))
+                bh = 6.0 + bar_p * 12.0
+                col = QColor(accent)
+                col.setAlpha(155 + int(bar_p * 95))
+                painter.setPen(QPen(col, 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                painter.drawLine(QPointF(wx + i * 5.5, wy - bh / 2.0), QPointF(wx + i * 5.5, wy + bh / 2.0))
+            # 轻盈浮起的小亮点
+            for i in range(2):
+                p = ((t * 0.9) + i * 0.5) % 1.0
+                alpha = int(math.sin(p * math.pi) * 215)
+                self._draw_four_point_star(
+                    painter,
+                    cx - char_w * 0.34 - p * 8.0,
+                    cy - char_h * 0.18 - p * 22.0,
+                    4.6,
+                    QColor(255, 212, 102, alpha),
+                )
+
+        elif state == "happy":
+            # 结果出炉瞬间：14 颗彩色礼花/金星从中心绽放 + 持续闪烁庆祝四角星！
+            age = max(0.0, time.perf_counter() - self._state_entered_at)
+            palette = ["#FFD166", "#FF7A59", "#69DB7C", "#74C0FC", "#F783AC", "#FFE066", "#A78BFA"]
+            if age < 1.8:
+                p = age / 1.8
+                for i in range(14):
+                    ang = -math.pi * 0.92 + (math.pi * 0.84) * (i / 13.0) + (0.18 if i % 2 else -0.14)
+                    speed = char_w * (0.42 + (i % 3) * 0.11)
+                    px = cx + math.cos(ang) * speed * (p ** 0.72)
+                    py = cy - char_h * 0.16 + math.sin(ang) * speed * (p ** 0.72) + (p * p) * char_h * 0.28
+                    alpha = int(max(0.0, 1.0 - max(0.0, (p - 0.55) / 0.45)) * 245)
+                    col = QColor(palette[i % len(palette)])
+                    col.setAlpha(alpha)
+                    if i % 2 == 0:
+                        self._draw_four_point_star(painter, px, py, 5.8 * (1.0 - p * 0.35), col)
+                    else:
+                        painter.setPen(Qt.PenStyle.NoPen)
+                        painter.setBrush(col)
+                        painter.save()
+                        painter.translate(px, py)
+                        painter.rotate(t * 240.0 + i * 35.0)
+                        painter.drawRoundedRect(QRectF(-3.4, -1.8, 6.8, 3.6), 1.4, 1.4)
+                        painter.restore()
+            # 持续闪耀的 4 颗庆祝金星
+            for i, (ox, oy, spd, sz) in enumerate([
+                (-0.36, -0.34, 5.2, 6.6),
+                (0.38, -0.30, 6.0, 6.2),
+                (-0.40, -0.06, 4.6, 5.0),
+                (0.42, -0.02, 5.5, 5.2),
+            ]):
+                tw = 0.45 + 0.55 * abs(math.sin(t * spd + i * 1.1))
+                self._draw_four_point_star(
+                    painter,
+                    cx + char_w * ox,
+                    cy + char_h * oy - math.sin(t * 4.0 + i) * 3.0,
+                    sz * tw,
+                    QColor(255, 214, 92, int(235 * tw)),
+                )
+        painter.restore()
 
     def _make_bitten_pixmap(self, pix: QPixmap, bite_stage: int) -> QPixmap:
         """根据啃咬阶段 (0/1/2/3) 从顶部中央对称抠出清晰的月牙形牙印缺口，保证卡片始终居中夹在双手中."""
@@ -943,23 +1399,35 @@ class PetWindow(QWidget):
         )
         bitten = self._make_bitten_pixmap(base_scaled, bite_stage)
 
-        # 严格居中夹在左右两只举起的小手正中，刚好在张开的小嘴下方，不挡脸且双手清晰可见
+        # 精准居中握在桌宠双手掌心中（支持 eat_open / eat_chew 双阶段手部坐标微调，且兼容误写 0..1 坐标的防越界保护）
         anchors = (self._skin.get("file_anchors") or {}) if isinstance(self._skin, dict) else {}
-        eat_x_ratio = float(anchors.get("eat_x", 0.0))
-        eat_y_ratio = float(anchors.get("eat_y", 0.068))
         phase = int(elapsed / 0.34) % 2
+        if phase == 1 and "eat_chew_x" in anchors:
+            eat_x_ratio = float(anchors.get("eat_chew_x", 0.0))
+            eat_y_ratio = float(anchors.get("eat_chew_y", anchors.get("eat_y", 0.068)))
+        else:
+            eat_x_ratio = float(anchors.get("eat_x", 0.0))
+            eat_y_ratio = float(anchors.get("eat_y", 0.068))
+        # 防御保护：若某第三方皮肤误把 0..1 图片坐标写进了相对中心偏移，自动转为合理手部偏移范围
+        if abs(eat_x_ratio) > 0.45:
+            eat_x_ratio = max(-0.28, min(0.28, eat_x_ratio - 0.5))
+        if abs(eat_y_ratio) > 0.45:
+            eat_y_ratio = max(-0.28, min(0.28, eat_y_ratio - 0.5))
+
         chomp = math.sin(t * 11.0)
-        mouth_lift = (4.5 if phase == 0 else 1.0) + max(0.0, chomp) * 2.5
+        mouth_lift = (3.0 if phase == 0 else 0.8) + max(0.0, chomp) * 2.2
         if bite_stage == 3:
-            mouth_lift += 4.0
-        ix = cx + char_w * eat_x_ratio - bitten.width() / 2.0
-        iy = cy + char_h * eat_y_ratio - bitten.height() / 2.0 - mouth_lift
+            mouth_lift += 3.0
+        icon_cx = cx + char_w * eat_x_ratio
+        icon_cy = cy + char_h * eat_y_ratio - mouth_lift
+        ix = icon_cx - bitten.width() / 2.0
+        iy = icon_cy - bitten.height() / 2.0
 
         painter.save()
         painter.setOpacity(fade)
         painter.drawPixmap(int(ix), int(iy), bitten)
 
-        # 每次啃咬飞出彩色小碎屑 + 漫画拟声词（咔嚓 / 嚼嚼）
+        # 每次啃咬从手中被咬图标处飞出彩色小碎屑 + 漫画拟声词（咔嚓 / 嚼嚼）
         cycle = elapsed % 0.68
         if bite_stage >= 1 and cycle < 0.38:
             sub_p = cycle / 0.38
@@ -976,7 +1444,7 @@ class PetWindow(QWidget):
                 c.setAlpha(int((1.0 - sub_p) * 240))
                 painter.setBrush(c)
                 painter.drawEllipse(
-                    QPointF(cx + vx * sub_p, iy + bitten.height() * 0.25 + vy * sub_p + sub_p * sub_p * 15),
+                    QPointF(icon_cx + vx * sub_p, iy + bitten.height() * 0.25 + vy * sub_p + sub_p * sub_p * 15),
                     2.8,
                     2.8,
                 )
@@ -985,8 +1453,8 @@ class PetWindow(QWidget):
             word = pop_words[min(len(pop_words) - 1, bite_stage - 1)]
             alpha = int((1.0 - sub_p) * 245)
             side = 1 if bite_stage % 2 == 1 else -1
-            tx = cx + side * (char_w * 0.24)
-            ty = cy - char_h * 0.06 - sub_p * 12.0
+            tx = icon_cx + side * (char_w * 0.20)
+            ty = icon_cy - char_h * 0.14 - sub_p * 12.0
             painter.setFont(QFont("Microsoft YaHei UI", 8, QFont.Weight.Bold))
             painter.setPen(QColor(255, 255, 255, alpha))
             painter.drawText(QRectF(tx - 21, ty - 11, 44, 20), Qt.AlignmentFlag.AlignCenter, word)
@@ -1286,7 +1754,32 @@ class PetWindow(QWidget):
                 pt.end()
                 return card
 
-        # 颜色区分常见文件格式，卡片辨识度极高（告别 16px 小白块）
+        # 优先直接提取与 Windows 资源管理器完全一致的高清原生文件图标（不套假白纸卡片，保留原汁原味图标外观！）
+        native_pix = _extract_win_shell_icon_pixmap(file_path)
+        if native_pix.isNull():
+            qicon = self._icon_provider.icon(QFileInfo(file_path))
+            native_pix = qicon.pixmap(64, 64)
+        trimmed = self._trim_transparent_pixmap(native_pix)
+        if not trimmed.isNull() and trimmed.width() >= 14 and trimmed.height() >= 14:
+            canvas = QPixmap(72, 72)
+            canvas.fill(Qt.GlobalColor.transparent)
+            pt = QPainter(canvas)
+            pt.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            pt.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+            icon_s = trimmed.scaled(
+                60, 60, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            )
+            ox = (72 - icon_s.width()) // 2
+            oy = (72 - icon_s.height()) // 2
+            # 底部极淡的贴合阴影，让真实系统图标在桌宠手里更有立体握持感
+            pt.setPen(Qt.PenStyle.NoPen)
+            pt.setBrush(QColor(20, 18, 16, 46))
+            pt.drawEllipse(QPointF(36.0, oy + icon_s.height() - 1.5), icon_s.width() * 0.34, 4.0)
+            pt.drawPixmap(ox, oy, icon_s)
+            pt.end()
+            return canvas
+
+        # 仅当系统完全无法返回原生图标时，回退至简洁彩色格式徽章卡
         badge_colors = {
             "doc": "#2B6CB0",
             "docx": "#2B6CB0",

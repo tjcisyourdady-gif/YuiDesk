@@ -8,10 +8,12 @@
   "size_multiplier": 1.16,
   "default_persona_id": "yui_cheerful",
   "file_anchors": {
-    "eat_x": 0.68,
-    "eat_y": 0.36,
-    "inspect_x": 0.72,
-    "inspect_y": 0.50
+    "eat_x": 0.18,
+    "eat_y": 0.00,
+    "eat_chew_x": 0.0,
+    "eat_chew_y": 0.12,
+    "inspect_x": 0.24,
+    "inspect_y": 0.04
   },
   "state_labels": {
     "speaking": "强化咆哮",

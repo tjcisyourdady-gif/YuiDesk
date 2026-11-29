@@ -173,7 +173,15 @@ def main() -> int:
         else:
             _show_dialog_from_tray()
 
-    chat.dialog_hidden.connect(_clear_temp_float)
+    def _sync_pet_roam_lock() -> None:
+        # 对话框或养成窗口展开期间，暂停桌宠自动散步，防止带着对话框一起乱跑（手动拖拽仍可同步移动）
+        locked = (chat.isVisible() and chat._mode == "dialog") or care_win.isVisible()
+        pet.set_attached_panel_open(locked)
+
+    chat.dialog_shown.connect(_sync_pet_roam_lock)
+    chat.dialog_hidden.connect(lambda: (_clear_temp_float(), _sync_pet_roam_lock()))
+    care_win.care_shown.connect(_sync_pet_roam_lock)
+    care_win.care_hidden.connect(_sync_pet_roam_lock)
 
     # 单实例唤醒服务
     single_server = QLocalServer(qt_app)
@@ -195,7 +203,7 @@ def main() -> int:
 
     def _on_care_window(action: str) -> None:
         if action == "hide":
-            care_win.hide()
+            care_win.hide_panel()
         elif action == "show":
             care_win.show_near_pet(pet)
         else:

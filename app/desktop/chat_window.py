@@ -30,6 +30,7 @@ class _ExternalLinkPage(QWebEnginePage):
 
 
 class ChatWindow(QWidget):
+    dialog_shown = Signal()
     dialog_hidden = Signal()
 
     DIALOG_WIDTH = 360
@@ -192,10 +193,14 @@ class ChatWindow(QWidget):
             QTimer.singleShot(0, self._ensure_desktop_layer)
         self.activateWindow()
         self.dispatch_event("open_dialog", {})
+        self.dialog_shown.emit()
 
     def show_settings(self, tab: str = "providers") -> None:
         """仅右键桌宠点「设置」时打开的独立设置窗口."""
+        was_dialog = self.isVisible() and self._mode == "dialog"
         self._mode = "settings"
+        if was_dialog:
+            self.dialog_hidden.emit()
         self.setWindowTitle("YuiDesk 设置")
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowCloseButtonHint)
         self._view.page().setBackgroundColor(QColor("#FAF9F7"))

@@ -151,17 +151,20 @@ def list_skins() -> list[dict[str, Any]]:
                 skins[skin["id"]] = skin
 
     result = list(skins.values())
-    # 内置主角色排在前面（水芸绘本猫 Kit T. -> 橡子艾露猫 -> 巨型哥斯拉 -> 轻音少女 -> 四足小狐狸 -> Q版小狐狸 -> 模板 -> 自定义）
+    # 内置主角色排在前面（Fate 吉尔伽美什三形态置顶：贤王闪 -> 弓闪 -> 幼闪 -> 绘本蓝猫 -> 橡子艾露猫 -> 哥斯拉 -> 轻音少女 -> 小狐狸）
     order_map = {
-        "kit_t": 0,
-        "palico": 1,
-        "godzilla": 2,
-        "default_sprite": 3,
-        "fox_animal": 4,
-        "little_fox": 5,
-        "yui_template": 6,
+        "gilgamesh_caster": 0,
+        "gilgamesh_archer": 1,
+        "gilgamesh_child": 2,
+        "kit_t": 3,
+        "palico": 4,
+        "godzilla": 5,
+        "default_sprite": 6,
+        "fox_animal": 7,
+        "little_fox": 8,
+        "yui_template": 9,
     }
-    result.sort(key=lambda s: (order_map.get(s["id"], 7), s["name"]))
+    result.sort(key=lambda s: (order_map.get(s["id"], 10), s["name"]))
     return result
 
 
