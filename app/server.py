@@ -131,6 +131,7 @@ class ActiveRun:
     sources: list[dict[str, Any]] = field(default_factory=list)
     user_message: dict[str, Any] | None = None
     assistant_message: dict[str, Any] | None = None
+    error_messages: list[str] = field(default_factory=list)
     done: bool = False
     stopped: bool = False
     had_error: bool = False
@@ -551,13 +552,14 @@ def create_app(
                     reasoning_effort=body.reasoning_effort,
                     fallback_search_provider=fallback_search_provider,
                     fallback_search_key=fallback_search_key,
+                    timeout_sec=ai_timeout_sec,
                 )
 
             async for ev in stream_iter:
                 ev_type = ev.get("type")
-                if ev_type == "cli_session" and ev.get("session_id"):
+                if ev_type == "cli_session" and "session_id" in ev:
                     if eff_memory_mode != "none":
-                        db.update_conversation(conv_id, {"cli_session_id": ev["session_id"]})
+                        db.update_conversation(conv_id, {"cli_session_id": str(ev.get("session_id") or "")})
                     continue
 
                 if ev_type == "step_start":
@@ -628,6 +630,9 @@ def create_app(
                 elif ev_type == "error":
                     run.had_error = True
                     run.status_label = ""
+                    err_txt = str(ev.get("message") or "请求失败").strip()
+                    if err_txt and err_txt not in run.error_messages:
+                        run.error_messages.append(err_txt)
                     _emit_pet_state("error", "呜哇，请求出错了")
 
                 run.broadcast(ev)
@@ -649,7 +654,10 @@ def create_app(
                     s["status"] = "error"
                     s["summary"] = "执行中断"
             _emit_pet_state("error", "处理出错了")
-            run.broadcast({"type": "error", "message": f"本地服务异常：{exc}"})
+            err_msg = f"本地服务异常：{exc}"
+            if err_msg not in run.error_messages:
+                run.error_messages.append(err_msg)
+            run.broadcast({"type": "error", "message": err_msg})
         finally:
             for s in run.steps:
                 if s.get("status") == "running":
@@ -665,6 +673,11 @@ def create_app(
             if run.stopped:
                 stop_note = "> 任务已手动停止"
                 final_content = (final_content.rstrip() + "\n\n" + stop_note) if final_content.strip() else stop_note
+            elif run.error_messages:
+                err_block = "\n\n".join(
+                    "> " + m.replace("\n", "\n> ") for m in run.error_messages
+                )
+                final_content = (final_content.rstrip() + "\n\n" + err_block) if final_content.strip() else err_block
 
             if final_content or final_reasoning or run.steps:
                 # 若会话在此期间已被用户删除，避免外键报错
@@ -734,23 +747,28 @@ def create_app(
             conv_id = conv["id"]
         else:
             conv = existing_conv
+            upd: dict[str, Any] = {
+                "provider_id": provider_id,
+                "model": model,
+                "persona_id": persona_id,
+                "project_dir": eff_project_dir,
+            }
             if conv["title"] in ("新对话", "新聊天", "新项目对话") and body.content.strip():
-                new_title = body.content.strip()[:26]
-                db.update_conversation(
-                    conv_id,
-                    {"title": new_title, "provider_id": provider_id, "model": model, "project_dir": eff_project_dir},
-                )
-            else:
-                db.update_conversation(
-                    conv_id,
-                    {"provider_id": provider_id, "model": model, "persona_id": persona_id, "project_dir": eff_project_dir},
-                )
+                upd["title"] = body.content.strip()[:26]
+            # 若工作目录发生变化，清空旧 cli_session_id 避免 Kimi CLI 报 "created under a different directory" 崩溃
+            old_proj = str(conv.get("project_dir") or "").strip().rstrip("\\/").lower()
+            new_proj = str(eff_project_dir or "").strip().rstrip("\\/").lower()
+            if old_proj != new_proj and conv.get("cli_session_id"):
+                upd["cli_session_id"] = ""
+            db.update_conversation(conv_id, upd)
 
         if conv_id in active_runs and not active_runs[conv_id].done:
             raise HTTPException(status_code=409, detail="当前会话正在执行中，请等待完成或先点击停止")
 
         if body.regenerate_from_message_id:
             db.delete_messages_from(conv_id, body.regenerate_from_message_id)
+            # 重试时重置 CLI 会话，避免复用上次报错/异常轮次的残留上下文
+            db.update_conversation(conv_id, {"cli_session_id": ""})
 
         user_msg = None
         if body.content.strip() or body.attachments:

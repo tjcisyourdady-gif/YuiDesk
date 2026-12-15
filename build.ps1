@@ -73,8 +73,11 @@ foreach ($binName in @("kimi.exe", "rg.exe")) {
 $gitUsrBin = "C:\Program Files\Git\usr\bin"
 if (Test-Path (Join-Path $gitUsrBin "bash.exe")) {
     $dstBashUsr = Join-Path $kimiEngineDir "git_bash\usr\bin"
+    $dstBashEtc = Join-Path $kimiEngineDir "git_bash\etc"
     $dstBashTmp = Join-Path $kimiEngineDir "git_bash\tmp"
-    New-Item -ItemType Directory -Force -Path $dstBashUsr, $dstBashTmp | Out-Null
+    New-Item -ItemType Directory -Force -Path $dstBashUsr, $dstBashEtc, $dstBashTmp | Out-Null
+    $fstabContent = "none / cygdrive binary,posix=0,noacl,user 0 0`nnone /tmp usertemp binary,posix=0,noacl 0 0`n"
+    [System.IO.File]::WriteAllText((Join-Path $dstBashEtc "fstab"), $fstabContent, [System.Text.Encoding]::ASCII)
     $bashFiles = @(
         "bash.exe","sh.exe",
         "msys-2.0.dll","msys-iconv-2.dll","msys-intl-8.dll","msys-readline8.dll",
@@ -163,6 +166,12 @@ foreach ($doc in @("使用说明.txt", "使用手册.md")) {
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $patchStage "_internal") | Out-Null
 Copy-Item -Recurse -Force (Join-Path $distDir "_internal\web") (Join-Path $patchStage "_internal\web")
+$distFstab = Join-Path $distDir "kimi_engine\git_bash\etc\fstab"
+if (Test-Path $distFstab) {
+    $patchEtc = Join-Path $patchStage "kimi_engine\git_bash\etc"
+    New-Item -ItemType Directory -Force -Path $patchEtc | Out-Null
+    Copy-Item -Force $distFstab (Join-Path $patchEtc "fstab")
+}
 if ($IncludeSkins) {
     Copy-Item -Recurse -Force (Join-Path $distDir "_internal\skins") (Join-Path $patchStage "_internal\skins")
     Copy-Item -Recurse -Force (Join-Path $distDir "skins") (Join-Path $patchStage "skins")
@@ -209,15 +218,15 @@ manifest = {
     'version': APP_VERSION,
     'released_at': time.strftime('%Y-%m-%d'),
     'notes': (
-        '1. 重磅上线 Fate《吉尔伽美什三形态》全套 3 款精致 30 帧皮肤（共 90 帧），均基于 FGO 官方立绘高精度还原：\n'
-        '   - 默认启用：贤王吉尔伽美什（Caster 三破头巾王袍 · 粘土板/蓝金战斧/千里眼/王之号炮/过劳批阅政务）\n'
-        '   - 英雄王吉尔伽美什（Archer 二破黄金重甲 · 王之财宝/乖离剑 Ea/黄金圣杯品酒）\n'
-        '   - 幼吉尔伽美什（子吉尔三破白卫衣大红披风 · 天之锁/迷你宝库/裹披风午睡）\n'
-        '2. 修复打开对话框或养成窗口时桌宠自动散步连带对话框乱跑的问题（展开窗口自动暂停漫游，手动拖拽仍同步跟随）\n'
-        '3. 全面升级思考与出结果动画特效（漂浮思考云泡跳动三点+灵感星、雷达扫描环、律动回复声波、出结果金色礼花爆发）\n'
-        '4. 升级吃文件图标体验：直出与 Windows 资源管理器完全一致的高清原生文件图标，并校准各皮肤手部锚点稳稳握在桌宠手里逐口啃咬'
+        '1. 根治 Kimi 本机引擎频繁报错问题：\n'
+        '   - 修复便携 Git Bash 缺少 etc/fstab 导致每次执行终端命令必报 cd: /c/... No such file or directory 的问题，并优先自动调用系统完整 Git Bash\n'
+        '   - 升级内置 Kimi Code CLI 至最新版，多版本并存时自动优先选择更新版本\n'
+        '   - 新增过期/跨目录 --session 自动自愈重建、无效/退役模型自动回退默认模型、网络抖动与 429 限流自动重试\n'
+        '   - 修复超长工具输出行可能触发 LimitOverrunError 断流的问题，并补齐子进程 stdin=DEVNULL 防卡死与图片附件目录授权\n'
+        '2. 修复请求出错时报错信息未落库导致刷新后瞬间消失的问题，并在 %APPDATA%\\YuiDesk\\yuidesk.log 记录可读诊断日志\n'
+        '3. 同步加固 Kimi 官方 API 模式：接通用户超时设置，新增网络波动与 429/5xx 自动退避重试及更清晰的中文报错提示'
     ),
-    'min_patch_version': '1.0.0',
+    'min_patch_version': '1.5.0',
     'patch': {
         'filename': 'YuiDesk_patch.zip',
         'url': f'{base_dl}/YuiDesk_patch.zip',

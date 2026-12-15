@@ -13,10 +13,10 @@ DEFAULT_PROVIDERS: list[dict[str, Any]] = [
         "default_model": "default",
         "models": [
             "default",
+            "kimi-code/kimi-for-coding",
+            "kimi-code/kimi-for-coding-highspeed",
             "kimi-code/k3.1-pro",
             "kimi-code/k3.1-pro-highspeed",
-            "kimi-code/k3",
-            "kimi-code/kimi-for-coding",
         ],
         "supports_web_search": True,
         "supports_files_api": False,

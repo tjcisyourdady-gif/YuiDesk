@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from typing import Any, AsyncIterator
@@ -189,6 +190,18 @@ def _extract_sources_from_text(text: str) -> list[dict[str, Any]]:
     return [{"index": i + 1, "title": u, "url": u} for i, u in enumerate(urls)]
 
 
+def _friendly_http_error(status_code: int, err_msg: str) -> str:
+    if status_code == 401:
+        return f"API Key 无效或已过期 (HTTP 401)：{err_msg}"
+    if status_code == 402:
+        return f"账户余额不足或额度已用尽 (HTTP 402)：{err_msg}"
+    if status_code == 404:
+        return f"所选模型或接口地址不存在 (HTTP 404)：{err_msg}"
+    if status_code == 429:
+        return f"触发接口频率或并发限流 (HTTP 429)，已自动重试仍受限：{err_msg}"
+    return f"模型接口报错 (HTTP {status_code})：{err_msg}"
+
+
 async def stream_chat(
     provider: dict[str, Any],
     model: str,
@@ -200,6 +213,7 @@ async def stream_chat(
     reasoning_effort: str = "medium",
     fallback_search_provider: str = "none",
     fallback_search_key: str = "",
+    timeout_sec: int = 180,
 ) -> AsyncIterator[dict[str, Any]]:
     """
     核心流式事件生成器，统一输出前端可直接消费的事件：
@@ -285,8 +299,9 @@ async def stream_chat(
     # 支持 Kimi 内置 $web_search 多轮工具调用循环（最多 3 轮防死循环）
     max_tool_rounds = 3 if use_kimi_builtin_search else 1
     current_messages = list(messages)
+    eff_timeout = float(max(30, min(600, int(timeout_sec or 180))))
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=20.0)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(eff_timeout, connect=20.0)) as client:
         for _round in range(max_tool_rounds):
             payload: dict[str, Any] = {
                 "model": actual_model,
@@ -308,97 +323,126 @@ async def stream_chat(
             tool_calls_acc: dict[int, dict[str, Any]] = {}
             finish_reason = None
             has_started_speaking = False
+            emitted_any_delta = False
             usage_info: dict[str, Any] = {}
+            should_retry_round = False
 
-            try:
-                async with client.stream(
-                    "POST",
-                    f"{base_url}/chat/completions",
-                    headers=headers,
-                    json=payload,
-                ) as resp:
-                    if resp.status_code != 200:
-                        raw_err = await resp.aread()
-                        resp._content = raw_err
-                        err_msg = _extract_error_message(resp)
-                        # 如果是因为模型不支持 builtin_function 或 reasoning_effort，做一次自动降级重试
-                        if (
-                            resp.status_code == 400
-                            and _round == 0
-                            and ("tools" in payload or "reasoning_effort" in payload)
-                        ):
-                            use_kimi_builtin_search = False
-                            thinking = False
-                            continue
-                        yield {"type": "error", "message": f"模型接口报错 (HTTP {resp.status_code})：{err_msg}"}
-                        return
+            for net_try in range(3):
+                tool_calls_acc.clear()
+                finish_reason = None
+                try:
+                    async with client.stream(
+                        "POST",
+                        f"{base_url}/chat/completions",
+                        headers=headers,
+                        json=payload,
+                    ) as resp:
+                        if resp.status_code != 200:
+                            raw_err = await resp.aread()
+                            resp._content = raw_err
+                            err_msg = _extract_error_message(resp)
+                            # 如果是因为模型不支持 builtin_function 或 reasoning_effort，做一次自动降级重试
+                            if (
+                                resp.status_code == 400
+                                and _round == 0
+                                and ("tools" in payload or "reasoning_effort" in payload)
+                            ):
+                                use_kimi_builtin_search = False
+                                thinking = False
+                                should_retry_round = True
+                                break
+                            # 遇到限流或服务端临时 5xx，在未输出前自动退避重试
+                            if resp.status_code in (429, 500, 502, 503, 504) and not emitted_any_delta and net_try < 2:
+                                wait_s = 1.2 * (net_try + 1)
+                                yield {
+                                    "type": "status",
+                                    "state": "thinking",
+                                    "label": f"接口繁忙 (HTTP {resp.status_code})，{wait_s:.1f}s 后自动重试...",
+                                }
+                                await asyncio.sleep(wait_s)
+                                continue
+                            yield {"type": "error", "message": _friendly_http_error(resp.status_code, err_msg)}
+                            return
 
-                    async for line in resp.aiter_lines():
-                        if not line:
-                            continue
-                        if not line.startswith("data:"):
-                            continue
-                        data_str = line[5:].strip()
-                        if data_str == "[DONE]":
-                            break
-                        try:
-                            chunk = json.loads(data_str)
-                        except json.JSONDecodeError:
-                            continue
+                        async for line in resp.aiter_lines():
+                            if not line:
+                                continue
+                            if not line.startswith("data:"):
+                                continue
+                            data_str = line[5:].strip()
+                            if data_str == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(data_str)
+                            except json.JSONDecodeError:
+                                continue
 
-                        if chunk.get("usage"):
-                            usage_info = chunk["usage"]
+                            if chunk.get("usage"):
+                                usage_info = chunk["usage"]
 
-                        choices = chunk.get("choices") or []
-                        if not choices:
-                            continue
-                        choice = choices[0]
-                        delta = choice.get("delta") or {}
-                        if choice.get("finish_reason"):
-                            finish_reason = choice["finish_reason"]
+                            choices = chunk.get("choices") or []
+                            if not choices:
+                                continue
+                            choice = choices[0]
+                            delta = choice.get("delta") or {}
+                            if choice.get("finish_reason"):
+                                finish_reason = choice["finish_reason"]
 
-                        # 深度思考流（兼容 Kimi / DeepSeek / Qwen / OpenAI 字段）
-                        reasoning_piece = (
-                            delta.get("reasoning_content")
-                            or delta.get("reasoning")
-                            or ""
-                        )
-                        if reasoning_piece:
-                            yield {"type": "reasoning", "delta": reasoning_piece}
-
-                        # 正常正文流
-                        content_piece = delta.get("content") or ""
-                        if content_piece:
-                            if not has_started_speaking:
-                                has_started_speaking = True
-                                yield {"type": "status", "state": "speaking", "label": "正在回复中..."}
-                            yield {"type": "content", "delta": content_piece}
-
-                        # Kimi 原生工具调用流（$web_search）
-                        for tc in delta.get("tool_calls") or []:
-                            idx = tc.get("index", 0)
-                            entry = tool_calls_acc.setdefault(
-                                idx,
-                                {
-                                    "id": tc.get("id") or f"call_{idx}",
-                                    "type": tc.get("type") or "function",
-                                    "function": {"name": "", "arguments": ""},
-                                },
+                            # 深度思考流（兼容 Kimi / DeepSeek / Qwen / OpenAI 字段）
+                            reasoning_piece = (
+                                delta.get("reasoning_content")
+                                or delta.get("reasoning")
+                                or ""
                             )
-                            if tc.get("id"):
-                                entry["id"] = tc["id"]
-                            fn = tc.get("function") or {}
-                            if fn.get("name"):
-                                entry["function"]["name"] += fn["name"]
-                            if fn.get("arguments"):
-                                entry["function"]["arguments"] += fn["arguments"]
+                            if reasoning_piece:
+                                emitted_any_delta = True
+                                yield {"type": "reasoning", "delta": reasoning_piece}
 
-            except httpx.TimeoutException:
-                yield {"type": "error", "message": "请求超时，请检查网络连接或稍后重试。"}
-                return
-            except Exception as exc:
-                yield {"type": "error", "message": f"请求异常：{exc}"}
-                return
+                            # 正常正文流
+                            content_piece = delta.get("content") or ""
+                            if content_piece:
+                                emitted_any_delta = True
+                                if not has_started_speaking:
+                                    has_started_speaking = True
+                                    yield {"type": "status", "state": "speaking", "label": "正在回复中..."}
+                                yield {"type": "content", "delta": content_piece}
+
+                            # Kimi 原生工具调用流（$web_search）
+                            for tc in delta.get("tool_calls") or []:
+                                idx = tc.get("index", 0)
+                                entry = tool_calls_acc.setdefault(
+                                    idx,
+                                    {
+                                        "id": tc.get("id") or f"call_{idx}",
+                                        "type": tc.get("type") or "function",
+                                        "function": {"name": "", "arguments": ""},
+                                    },
+                                )
+                                if tc.get("id"):
+                                    entry["id"] = tc["id"]
+                                fn = tc.get("function") or {}
+                                if fn.get("name"):
+                                    entry["function"]["name"] += fn["name"]
+                                if fn.get("arguments"):
+                                    entry["function"]["arguments"] += fn["arguments"]
+                    break
+                except (httpx.ConnectError, httpx.ReadError, httpx.RemoteProtocolError) as exc:
+                    if not emitted_any_delta and net_try < 2:
+                        wait_s = 1.2 * (net_try + 1)
+                        yield {"type": "status", "state": "thinking", "label": f"网络短暂波动，{wait_s:.1f}s 后自动重试..."}
+                        await asyncio.sleep(wait_s)
+                        continue
+                    yield {"type": "error", "message": f"网络连接中断（请检查网络或代理设置）：{exc}"}
+                    return
+                except httpx.TimeoutException:
+                    yield {"type": "error", "message": f"请求超过 {int(eff_timeout)} 秒超时，请检查网络连接或在设置中调大超时时间。"}
+                    return
+                except Exception as exc:
+                    yield {"type": "error", "message": f"请求异常：{exc}"}
+                    return
+
+            if should_retry_round:
+                continue
 
             # 若 Kimi 请求执行 $web_search，按照 Moonshot 官方约定原样回传 arguments 触发服务端搜索
             if finish_reason == "tool_calls" and tool_calls_acc:

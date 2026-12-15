@@ -1,6 +1,6 @@
 (() => {
   const state = {
-    appVersion: "1.5.0",
+    appVersion: "1.5.1",
     repoUrl: "https://github.com/tjcisyourdady-gif/YuiDesk",
     settings: {},
     providers: [],
@@ -1113,10 +1113,17 @@
       } catch (_) {}
 
       if (viewing) {
-        // 若正在查看该会话，重新渲染并刷新最终落库消息
+        // 若正在查看该会话，重新渲染并刷新最终落库消息（避免后端异常未落库时把前端错误提示覆盖消失）
         if (state.activeConvId && !state.activeConvId.startsWith("__pending_")) {
           try {
-            state.messages = await api(`/api/conversations/${state.activeConvId}/messages`);
+            const dbMsgs = await api(`/api/conversations/${state.activeConvId}/messages`);
+            const lastDb = dbMsgs[dbMsgs.length - 1];
+            const localErr = (runObj.assistantMsg.content || "").trim();
+            if (hadError && localErr && (!lastDb || lastDb.role !== "assistant")) {
+              state.messages = [...dbMsgs, runObj.assistantMsg];
+            } else {
+              state.messages = dbMsgs;
+            }
           } catch (_) {}
         }
         renderMessages();

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -17,6 +18,93 @@ from app.doc_parser import load_attachment_text
 from app.paths import get_app_dir, get_data_dir
 
 KIMI_INSTALL_PS1 = "irm https://code.kimi.com/kimi-code/install.ps1 | iex"
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+_PORTABLE_FSTAB_CONTENT = (
+    "none / cygdrive binary,posix=0,noacl,user 0 0\n"
+    "none /tmp usertemp binary,posix=0,noacl 0 0\n"
+)
+# (resolved_path, mtime_ns) -> (version_tuple, version_str)
+_VERSION_CACHE: dict[tuple[str, int], tuple[tuple[int, ...], str]] = {}
+
+
+def _strip_ansi(text: str) -> str:
+    return _ANSI_RE.sub("", text or "")
+
+
+def _append_diag_log(title: str, detail: str) -> None:
+    """把 Kimi 引擎异常诊断信息追加写入 %APPDATA%\\YuiDesk\\yuidesk.log，便于排查."""
+    try:
+        log_path = get_data_dir() / "yuidesk.log"
+        ts = time.strftime("%Y-%m-%d %H:%M:%S")
+        with log_path.open("a", encoding="utf-8") as fp:
+            fp.write(f"\n[{ts}] [KimiBridge] {title}\n{detail.rstrip()}\n")
+    except Exception:
+        pass
+
+
+def _parse_ver_tuple(ver_str: str) -> tuple[int, ...]:
+    nums = [int(x) for x in re.findall(r"\d+", ver_str or "")]
+    return tuple(nums) if nums else (0,)
+
+
+def _probe_kimi_version(exe_path: str) -> tuple[tuple[int, ...], str]:
+    p = Path(exe_path)
+    try:
+        key = (str(p.resolve()), p.stat().st_mtime_ns)
+    except OSError:
+        return (0,), ""
+    cached = _VERSION_CACHE.get(key)
+    if cached is not None:
+        return cached
+    ver_str = ""
+    try:
+        kwargs: dict[str, Any] = {
+            "stdin": subprocess.DEVNULL,
+            "capture_output": True,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+            "timeout": 6,
+        }
+        if os.name == "nt":
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        res = subprocess.run([exe_path, "--version"], **kwargs)
+        raw = (res.stdout or res.stderr or "").strip()
+        ver_str = raw.splitlines()[0].strip() if raw else ""
+    except Exception:
+        ver_str = ""
+    val = (_parse_ver_tuple(ver_str), ver_str)
+    _VERSION_CACHE[key] = val
+    return val
+
+
+def _ensure_portable_bash_fstab(bash_exe: Path) -> None:
+    """确保便携版 git_bash 具备 etc/fstab（把 C:\\ 挂载到 /c 而非 /cygdrive/c，修复 cd /c/... 必报错）."""
+    try:
+        # 典型路径：<git_bash>/usr/bin/bash.exe 或 <git_bash>/bin/bash.exe
+        parent = bash_exe.parent
+        if parent.name.lower() == "bin" and parent.parent.name.lower() == "usr":
+            root = parent.parent.parent
+        elif parent.name.lower() == "bin":
+            root = parent.parent
+        else:
+            return
+        etc_dir = root / "etc"
+        fstab = etc_dir / "fstab"
+        need_write = True
+        if fstab.is_file():
+            try:
+                cur = fstab.read_text(encoding="ascii", errors="ignore")
+                if "none / cygdrive" in cur:
+                    need_write = False
+            except Exception:
+                need_write = True
+        if need_write:
+            etc_dir.mkdir(parents=True, exist_ok=True)
+            fstab.write_text(_PORTABLE_FSTAB_CONTENT, encoding="ascii")
+        (root / "tmp").mkdir(parents=True, exist_ok=True)
+    except Exception:
+        pass
 
 
 def get_kimi_cli_models() -> list[str]:
@@ -38,33 +126,52 @@ def get_kimi_cli_models() -> list[str]:
 
 
 def _find_git_bash() -> str | None:
+    """优先使用系统完整 Git for Windows（工具链最全、无盘符挂载缺失），无 Git 时再回退到便携 git_bash 并自愈 etc/fstab."""
+    system_candidates = [
+        Path(r"C:\Program Files\Git\bin\bash.exe"),
+        Path(r"C:\Program Files\Git\usr\bin\bash.exe"),
+        Path(r"C:\Program Files (x86)\Git\bin\bash.exe"),
+        Path(r"C:\Program Files (x86)\Git\usr\bin\bash.exe"),
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Git" / "bin" / "bash.exe",
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Git" / "usr" / "bin" / "bash.exe",
+    ]
+    for p in system_candidates:
+        if p.is_file():
+            return str(p)
+
+    # 检查系统 PATH 中的 bash，排除 WSL 的 System32/WindowsApps bash.exe（与 Kimi Git Bash 语义不兼容）
+    found = shutil.which("bash")
+    if found:
+        low = str(Path(found)).lower()
+        if "\\system32\\bash.exe" not in low and "\\windowsapps\\bash.exe" not in low:
+            return found
+
     app_dir = get_app_dir()
     for p in (
         app_dir / "kimi_engine" / "git_bash" / "usr" / "bin" / "bash.exe",
         app_dir / "kimi_engine" / "git_bash" / "bin" / "bash.exe",
-        Path(r"C:\Program Files\Git\bin\bash.exe"),
-        Path(r"C:\Program Files\Git\usr\bin\bash.exe"),
-        Path(r"C:\Program Files (x86)\Git\bin\bash.exe"),
     ):
         if p.is_file():
+            _ensure_portable_bash_fstab(p)
             return str(p)
-    found = shutil.which("bash")
-    return found if found else None
+    return None
 
 
 def find_kimi_executable(custom_path: str = "") -> str | None:
-    """按优先级查找可用的 Kimi Code CLI：自定义路径 > 同目录 kimi_engine/ > 本机 PATH 与常见安装目录."""
-    candidates: list[Path] = []
+    """按优先级查找可用的 Kimi Code CLI：显式自定义路径 > 本机与便携引擎中版本最新的可执行文件."""
     if custom_path.strip():
-        candidates.append(Path(custom_path.strip()))
+        cp = Path(custom_path.strip())
+        if cp.is_file():
+            return str(cp)
 
-    # 1. 同文件夹便携引擎目录（方便以后与 YuiDesk 一起打包分发）
+    candidates: list[Path] = []
+    # 1. 同文件夹便携引擎目录
     app_dir = get_app_dir()
     for name in ("kimi.exe", "kimi.cmd", "kimi.bat", "kimi"):
         candidates.append(app_dir / "kimi_engine" / name)
         candidates.append(app_dir / "kimi" / name)
 
-    # 2. 本机常见安装位置
+    # 2. 本机官方安装位置（支持官方自动升级，通常比打包内置版更新）
     home = Path.home()
     appdata = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming"))
     localappdata = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
@@ -78,16 +185,36 @@ def find_kimi_executable(custom_path: str = "") -> str | None:
         for name in ("kimi.exe", "kimi.cmd", "kimi"):
             candidates.append(base / name)
 
-    for c in candidates:
-        if c.is_file():
-            return str(c)
-
     # 3. 系统 PATH 查找
     for cmd in ("kimi", "kimi.exe", "kimi.cmd"):
         found = shutil.which(cmd)
         if found:
-            return found
-    return None
+            candidates.append(Path(found))
+
+    existing: list[Path] = []
+    seen: set[str] = set()
+    for c in candidates:
+        if c.is_file():
+            key = str(c.resolve()).lower()
+            if key not in seen:
+                seen.add(key)
+                existing.append(c)
+
+    if not existing:
+        return None
+    if len(existing) == 1:
+        return str(existing[0])
+
+    # 多个版本并存时（例如打包旧版 2.7.1 与本机新版 2.10.0），自动挑选版本更高的引擎，同版本优先同目录便携版
+    best_path = str(existing[0])
+    best_ver = _probe_kimi_version(best_path)[0]
+    for cand in existing[1:]:
+        cand_str = str(cand)
+        cand_ver = _probe_kimi_version(cand_str)[0]
+        if cand_ver > best_ver:
+            best_ver = cand_ver
+            best_path = cand_str
+    return best_path
 
 
 def list_kimi_cli_sessions(custom_path: str = "", limit: int = 20) -> list[dict[str, Any]]:
@@ -99,6 +226,7 @@ def list_kimi_cli_sessions(custom_path: str = "", limit: int = 20) -> list[dict[
     try:
         res = subprocess.run(
             [exe, "session", "list", "--all", "--json", "--limit", str(max(1, min(50, int(limit))))],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -150,15 +278,7 @@ def get_kimi_cli_status(custom_path: str = "") -> dict[str, Any]:
             "install_cmd": KIMI_INSTALL_PS1,
             "message": "未检测到本机 Kimi Code CLI，可点击下方按钮安装或将其放入 kimi_engine 文件夹。",
         }
-    version = ""
-    try:
-        kwargs: dict[str, Any] = {"capture_output": True, "text": True, "timeout": 6}
-        if os.name == "nt":
-            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
-        res = subprocess.run([exe, "--version"], **kwargs)
-        version = (res.stdout or res.stderr or "").strip().splitlines()[0] if (res.stdout or res.stderr) else ""
-    except Exception:
-        version = ""
+    _, version = _probe_kimi_version(exe)
     if not has_git_bash:
         msg = (
             f"已找到引擎：{exe}" + (f" ({version})" if version else "")
@@ -331,7 +451,18 @@ def _prepare_cli_prompt(
                 )
         elif att.get("kind") == "image" and att.get("local_path"):
             has_files = True
-            file_refs.append(f"- 图片路径：{att['local_path']}（文件名：{name}）")
+            src_img = Path(str(att["local_path"]))
+            img_ref_path = str(src_img)
+            # 复制到本次独立 req_dir，确保指定 project_dir 时 --add-dir req_dir 也能稳定读取图片
+            if src_img.is_file():
+                try:
+                    ext = src_img.suffix or ".png"
+                    dst_img = req_dir / f"img_{idx}_{att.get('id', idx)}{ext}"
+                    shutil.copy2(src_img, dst_img)
+                    img_ref_path = str(dst_img)
+                except Exception:
+                    pass
+            file_refs.append(f"- 图片路径：{img_ref_path}（文件名：{name}）")
 
     if file_refs:
         parts.append(
@@ -355,6 +486,9 @@ def _prepare_cli_prompt(
         parts.append(clean_user)
 
     final_prompt = "\n\n".join(parts)
+    # 防止 prompt 意外以 '-' 开头被 CLI 参数解析器误判为选项标志
+    if final_prompt.startswith("-"):
+        final_prompt = "请求：\n" + final_prompt
     if len(final_prompt) > 6000:
         pfile = req_dir / "full_prompt.txt"
         pfile.write_text(final_prompt, encoding="utf-8")
@@ -433,6 +567,14 @@ def _extract_event_from_json(obj: Any) -> list[dict[str, Any]]:
     ev_type = str(obj.get("type") or obj.get("event") or "").lower()
     role = str(obj.get("role") or "").lower()
 
+    # 1. 错误事件优先捕获（包括 role="meta"/"system" 携带的错误事件）
+    if ev_type == "error" or ev_type.endswith(".error") or obj.get("error"):
+        err = obj.get("error")
+        msg = err.get("message") if isinstance(err, dict) else (obj.get("message") or obj.get("content") or str(err))
+        if msg:
+            events.append({"type": "error", "message": _strip_ansi(str(msg)).strip()})
+            return events
+
     # meta / system / user 事件仅提取 session_id，不把内部提示文本当成助手正文
     if role in ("meta", "system", "user"):
         return events
@@ -458,13 +600,6 @@ def _extract_event_from_json(obj: Any) -> list[dict[str, Any]]:
             summary = "已完成"
         events.append({"type": "step_done", "id": tc_id, "ok": not is_err, "summary": summary})
         events.append({"type": "status", "state": "thinking", "label": "阶段完成，正在继续处理..."})
-        return events
-
-    # 1. 错误事件
-    if ev_type == "error" or obj.get("error"):
-        err = obj.get("error")
-        msg = err.get("message") if isinstance(err, dict) else (obj.get("message") or str(err))
-        events.append({"type": "error", "message": str(msg)})
         return events
 
     # 2. 思考过程增量
@@ -596,6 +731,103 @@ def _kill_process_tree(proc: asyncio.subprocess.Process) -> None:
             pass
 
 
+async def _iter_lines_safe(
+    stream: asyncio.StreamReader,
+    timeout: float,
+    max_line_bytes: int = 32 * 1024 * 1024,
+) -> AsyncIterator[bytes]:
+    """安全按行迭代：单行超过上限时只丢弃该超长行，绝不抛 LimitOverrunError 也不吞掉后续 JSON 行."""
+    buf = bytearray()
+    skipping = False
+    while True:
+        chunk = await asyncio.wait_for(stream.read(65536), timeout=timeout)
+        if not chunk:
+            if not skipping and buf:
+                yield bytes(buf)
+            break
+        start = 0
+        while True:
+            nl = chunk.find(b"\n", start)
+            if nl == -1:
+                piece = chunk[start:]
+                if not skipping:
+                    if len(buf) + len(piece) > max_line_bytes:
+                        buf.clear()
+                        skipping = True
+                    else:
+                        buf.extend(piece)
+                break
+            if not skipping:
+                piece = chunk[start : nl + 1]
+                if len(buf) + len(piece) <= max_line_bytes:
+                    buf.extend(piece)
+                    yield bytes(buf)
+                buf.clear()
+            else:
+                skipping = False
+                buf.clear()
+            start = nl + 1
+
+
+def _classify_cli_failure(rc: int, err_detail: str, used_session: bool, used_model: str) -> tuple[str, str]:
+    """
+    将 Kimi CLI 非零退出分类为 (kind, friendly_message)。
+    kind 取值：session_broken | model_invalid | transient | auth | git_bash | fatal
+    """
+    clean = _strip_ansi(err_detail).strip()
+    low = clean.lower()
+
+    if used_session and (
+        ("session" in low and any(k in low for k in ("not found", "different directory", "invalid", "corrupt", "locked", "mismatch")))
+        or rc in (3221226505, -1073740791, -1073741819, 3221225477)
+    ):
+        return "session_broken", clean
+
+    if used_model and any(k in low for k in ("not configured in config.toml", "unknown model", "model not found", "invalid model")):
+        return "model_invalid", clean
+
+    if any(k in low for k in ("git bash was not found", "kimi_shell_path")):
+        return (
+            "git_bash",
+            "未检测到可用的 Git Bash 运行环境。请右键桌宠 →「设置 → Kimi 连接」点击「安装 Git 运行环境」，或切换为 Kimi 官方 API 模式。",
+        )
+
+    if any(k in low for k in ("not logged in", "please login", "unauthorized", "401", "invalid token", "token expired", "auth failed", "authentication")):
+        return (
+            "auth",
+            "Kimi 账号登录已过期或未授权。请右键桌宠 →「设置 → Kimi 连接」点击「登录 Kimi 账号」重新授权。",
+        )
+
+    if any(
+        k in low
+        for k in (
+            "429",
+            "rate limit",
+            "too many requests",
+            "overloaded",
+            "502",
+            "503",
+            "504",
+            "econnreset",
+            "etimedout",
+            "econnrefused",
+            "epipe",
+            "socket hang up",
+            "fetch failed",
+            "network error",
+            "temporarily unavailable",
+            "connection closed",
+            "connection reset",
+        )
+    ):
+        return "transient", clean
+
+    # 精简可读报错尾部
+    tail_lines = [ln.strip() for ln in clean.splitlines() if ln.strip() and not ln.strip().startswith("See log:")]
+    short_err = "\n".join(tail_lines[-4:])[-360:] if tail_lines else "请检查 Kimi 登录状态或网络连接后重试。"
+    return "fatal", f"Kimi 引擎执行异常 (code={rc})：{short_err}"
+
+
 async def stream_kimi_cli_chat(
     prompt_text: str,
     attachments: list[dict[str, Any]],
@@ -610,7 +842,7 @@ async def stream_kimi_cli_chat(
     reasoning_effort: str = "medium",
     timeout_sec: int = 180,
 ) -> AsyncIterator[dict[str, Any]]:
-    """无黑框调用本机 Kimi Code CLI，区分聊天 (chat) 与工作 (work) 模式，流式回传思考、工具状态与正文."""
+    """无黑框调用本机 Kimi Code CLI，支持过期会话/无效模型/网络波动自动自愈重试与超长行防护."""
     exe = find_kimi_executable(custom_path)
     if not exe:
         yield {
@@ -636,35 +868,16 @@ async def stream_kimi_cli_chat(
             workdir_path = default_ws
     workdir = str(workdir_path)
 
-    full_prompt, has_workspace_files, req_dir = _prepare_cli_prompt(
-        att_root=default_ws,
-        user_text=prompt_text,
-        attachments=attachments,
-        system_prompt=system_prompt,
-        mode=clean_mode,
-        permission_level=permission_level,
-        reasoning_effort=reasoning_effort,
-        thinking=thinking,
-        is_first_turn=not bool(cli_session_id),
-    )
-
-    args = [exe, "--prompt", full_prompt, "--output-format", "stream-json"]
-    if has_workspace_files and workdir_path.resolve() != default_ws.resolve():
-        args.extend(["--add-dir", str(req_dir)])
-    if model and model not in ("auto", "default", "kimi-default"):
-        args.extend(["--model", model])
-    if cli_session_id:
-        args.extend(["--session", cli_session_id])
-
-    yield {
-        "type": "status",
-        "state": "reading" if has_workspace_files else "thinking",
-        "label": (
-            "Kimi 正在阅读文件内容..."
-            if has_workspace_files
-            else ("Kimi 正在聊天回复..." if clean_mode == "chat" else "Kimi 工作引擎正在思考...")
-        ),
-    }
+    # 发请求前预检模型名：若不在本机 config.toml 中，自动回退为默认模型，避免直接 rc=1 报错
+    eff_model = str(model or "").strip()
+    if eff_model and eff_model not in ("auto", "default", "kimi-default"):
+        configured_models = get_kimi_cli_models()
+        if len(configured_models) > 1 and eff_model not in configured_models:
+            yield {
+                "type": "step_note",
+                "text": f"模型「{eff_model}」不在本机 Kimi 配置中，已自动切换为默认模型",
+            }
+            eff_model = "default"
 
     env = dict(os.environ)
     bash_path = _find_git_bash()
@@ -678,96 +891,174 @@ async def stream_kimi_cli_chat(
             ),
         }
         return
-    if bash_path and not env.get("KIMI_SHELL_PATH"):
-        env["KIMI_SHELL_PATH"] = bash_path
     if bash_path:
+        env["KIMI_SHELL_PATH"] = bash_path
         bash_dir = str(Path(bash_path).parent)
         cur_path = env.get("PATH", "")
         if bash_dir.lower() not in cur_path.lower():
             env["PATH"] = f"{bash_dir};{cur_path}" if cur_path else bash_dir
 
-    creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            *args,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            cwd=workdir,
-            env=env,
-            limit=32 * 1024 * 1024,  # 32MB 行缓冲，避免大文件 tool JSON 行超出默认 64KB 导致流断开 (network error)
-            creationflags=creationflags,
-        )
-    except Exception as exc:
-        yield {"type": "error", "message": f"启动 Kimi 引擎失败：{exc}"}
-        return
-
-    assert proc.stdout is not None and proc.stderr is not None
-    got_content = False
-    saw_json = False
-    stderr_lines: list[str] = []
+    eff_session = str(cli_session_id or "").strip()
     max_wait = max(30, min(600, int(timeout_sec or 180)))
+    creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
-    async def _drain_stderr() -> None:
-        while True:
-            line = await proc.stderr.readline()
-            if not line:
-                break
-            stderr_lines.append(line.decode("utf-8", errors="replace").strip())
+    max_attempts = 3
+    transient_retries = 0
 
-    stderr_task = asyncio.create_task(_drain_stderr())
+    for attempt in range(1, max_attempts + 1):
+        full_prompt, has_workspace_files, req_dir = _prepare_cli_prompt(
+            att_root=default_ws,
+            user_text=prompt_text,
+            attachments=attachments,
+            system_prompt=system_prompt,
+            mode=clean_mode,
+            permission_level=permission_level,
+            reasoning_effort=reasoning_effort,
+            thinking=thinking,
+            is_first_turn=not bool(eff_session),
+        )
 
-    try:
-        while True:
+        args = [exe, "--prompt", full_prompt, "--output-format", "stream-json"]
+        if has_workspace_files and workdir_path.resolve() != default_ws.resolve():
+            args.extend(["--add-dir", str(req_dir)])
+        used_model = ""
+        if eff_model and eff_model not in ("auto", "default", "kimi-default"):
+            used_model = eff_model
+            args.extend(["--model", used_model])
+        if eff_session:
+            args.extend(["--session", eff_session])
+
+        if attempt == 1:
+            yield {
+                "type": "status",
+                "state": "reading" if has_workspace_files else "thinking",
+                "label": (
+                    "Kimi 正在阅读文件内容..."
+                    if has_workspace_files
+                    else ("Kimi 正在聊天回复..." if clean_mode == "chat" else "Kimi 工作引擎正在思考...")
+                ),
+            }
+
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *args,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                cwd=workdir,
+                env=env,
+                limit=32 * 1024 * 1024,
+                creationflags=creationflags,
+            )
+        except Exception as exc:
+            _append_diag_log("spawn failed", f"exe={exe}\nerr={exc}")
+            yield {"type": "error", "message": f"启动 Kimi 引擎失败：{exc}"}
+            return
+
+        assert proc.stdout is not None and proc.stderr is not None
+        got_content = False
+        saw_json = False
+        emitted_error = False
+        stderr_buf = bytearray()
+        max_stderr_bytes = 65536
+
+        async def _drain_stderr() -> None:
+            while True:
+                chunk = await proc.stderr.read(16384)
+                if not chunk:
+                    break
+                stderr_buf.extend(chunk)
+                if len(stderr_buf) > max_stderr_bytes:
+                    del stderr_buf[: len(stderr_buf) - max_stderr_bytes]
+
+        stderr_task = asyncio.create_task(_drain_stderr())
+
+        try:
             try:
-                raw_line = await asyncio.wait_for(proc.stdout.readline(), timeout=max_wait)
+                async for raw_line in _iter_lines_safe(proc.stdout, timeout=max_wait):
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line:
+                        continue
+
+                    try:
+                        obj = json.loads(line)
+                        saw_json = True
+                        parsed = _extract_event_from_json(obj)
+                        for ev in parsed:
+                            if ev["type"] == "content":
+                                if not got_content:
+                                    got_content = True
+                                    yield {"type": "status", "state": "speaking", "label": "Kimi 正在整理回复..."}
+                            elif ev["type"] == "error":
+                                emitted_error = True
+                            yield ev
+                    except json.JSONDecodeError:
+                        if not saw_json:
+                            if not got_content:
+                                got_content = True
+                                yield {"type": "status", "state": "speaking", "label": "Kimi 正在回复..."}
+                            yield {"type": "content", "delta": _strip_ansi(line) + "\n"}
             except asyncio.TimeoutError:
                 _kill_process_tree(proc)
-                yield {"type": "error", "message": f"Kimi 响应超过 {max_wait} 秒已自动超时中止（可在「设置 → 时间与轮询」调大超时时间）。"}
+                stderr_task.cancel()
+                _append_diag_log("timeout", f"exe={exe} model={used_model or 'default'} timeout={max_wait}s")
+                yield {
+                    "type": "error",
+                    "message": f"Kimi 响应超过 {max_wait} 秒已自动超时中止（可在「设置 → 时间与轮询」调大超时时间）。",
+                }
                 return
-            if not raw_line:
-                break
-            line = raw_line.decode("utf-8", errors="replace").strip()
-            if not line:
-                continue
 
-            try:
-                obj = json.loads(line)
-                saw_json = True
-                parsed = _extract_event_from_json(obj)
-                for ev in parsed:
-                    if ev["type"] == "content":
-                        if not got_content:
-                            got_content = True
-                            yield {"type": "status", "state": "speaking", "label": "Kimi 正在整理回复..."}
-                    yield ev
-            except json.JSONDecodeError:
-                # 若已经收到标准 stream-json 事件，子命令泄出的裸文本不再拼进最终正文，避免杂讯污染回复
-                if not saw_json:
-                    if not got_content:
-                        got_content = True
-                        yield {"type": "status", "state": "speaking", "label": "Kimi 正在回复..."}
-                    yield {"type": "content", "delta": line + "\n"}
+            rc = await proc.wait()
+            await stderr_task
+            err_detail = stderr_buf.decode("utf-8", errors="replace").strip()
 
-        rc = await proc.wait()
-        await stderr_task
-        if rc != 0 and not got_content:
-            err_detail = "\n".join(x for x in stderr_lines if x)[-400:]
-            if "login" in err_detail.lower() or "auth" in err_detail.lower() or "token" in err_detail.lower():
-                yield {
-                    "type": "error",
-                    "message": "Kimi 本机引擎尚未登录账号。请右键桌宠 →「设置」→「Kimi 连接」点击「登录 Kimi 账号」。",
-                }
-            else:
-                yield {
-                    "type": "error",
-                    "message": f"Kimi 引擎退出异常 (code={rc})：{err_detail or '请检查 Kimi Code CLI 是否已登录或更新至最新版。'}",
-                }
+            if rc != 0:
+                _append_diag_log(
+                    f"exit rc={rc} attempt={attempt}",
+                    f"exe={exe}\ncwd={workdir}\nmodel={used_model or 'default'}\nsession={eff_session}\nstderr={err_detail[-1200:]}",
+                )
+                if not got_content and not emitted_error:
+                    kind, info = _classify_cli_failure(rc, err_detail, bool(eff_session), used_model)
+                    if kind == "session_broken" and attempt < max_attempts:
+                        eff_session = ""
+                        yield {"type": "cli_session", "session_id": ""}
+                        yield {"type": "step_note", "text": "原会话已失效或工作目录变更，已自动开启新会话继续"}
+                        yield {"type": "status", "state": "thinking", "label": "正在重新建立 Kimi 会话..."}
+                        continue
+                    if kind == "model_invalid" and attempt < max_attempts:
+                        eff_model = "default"
+                        yield {"type": "step_note", "text": f"模型「{used_model}」不可用，已自动切换默认模型重试"}
+                        yield {"type": "status", "state": "thinking", "label": "正在使用默认模型重试..."}
+                        continue
+                    if kind == "transient" and transient_retries < 1 and attempt < max_attempts:
+                        transient_retries += 1
+                        yield {"type": "step_note", "text": "Kimi 连接短暂波动或限流，1.5 秒后自动重试..."}
+                        yield {"type": "status", "state": "thinking", "label": "网络波动，正在自动重试..."}
+                        await asyncio.sleep(1.5)
+                        continue
+                    if kind == "transient":
+                        yield {
+                            "type": "error",
+                            "message": (
+                                "Kimi 服务连接中断或触发限流（已自动重试仍失败）。"
+                                "请稍后再试，或检查本机代理/网络设置。"
+                                + (f"\n详情：{_strip_ansi(info)[-200:]}" if info else "")
+                            ),
+                        }
+                        return
+                    yield {"type": "error", "message": info}
+                    return
+                elif got_content and not emitted_error and "failed to run prompt" in err_detail.lower():
+                    _, info = _classify_cli_failure(rc, err_detail, bool(eff_session), used_model)
+                    yield {"type": "error", "message": info}
+                    return
+
+            yield {"type": "done", "usage": {}}
             return
-        yield {"type": "done", "usage": {}}
-    except asyncio.CancelledError:
-        _kill_process_tree(proc)
-        stderr_task.cancel()
-        raise
-    finally:
-        if proc.returncode is None:
+        except asyncio.CancelledError:
             _kill_process_tree(proc)
+            stderr_task.cancel()
+            raise
+        finally:
+            if proc.returncode is None:
+                _kill_process_tree(proc)

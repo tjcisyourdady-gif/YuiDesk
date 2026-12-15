@@ -1,18 +1,18 @@
 {
-  "version": "1.5.0",
-  "released_at": "2026-11-29",
-  "notes": "1. 重磅上线 Fate《吉尔伽美什三形态》全套 3 款精致 30 帧皮肤（共 90 帧），均基于 FGO 官方立绘高精度还原：\n   - 默认启用：贤王吉尔伽美什（Caster 三破头巾王袍 · 粘土板/蓝金战斧/千里眼/王之号炮/过劳批阅政务）\n   - 英雄王吉尔伽美什（Archer 二破黄金重甲 · 王之财宝/乖离剑 Ea/黄金圣杯品酒）\n   - 幼吉尔伽美什（子吉尔三破白卫衣大红披风 · 天之锁/迷你宝库/裹披风午睡）\n2. 修复打开对话框或养成窗口时桌宠自动散步连带对话框乱跑的问题（展开窗口自动暂停漫游，手动拖拽仍同步跟随）\n3. 全面升级思考与出结果动画特效（漂浮思考云泡跳动三点+灵感星、雷达扫描环、律动回复声波、出结果金色礼花爆发）\n4. 升级吃文件图标体验：直出与 Windows 资源管理器完全一致的高清原生文件图标，并校准各皮肤手部锚点稳稳握在桌宠手里逐口啃咬",
-  "min_patch_version": "1.0.0",
+  "version": "1.5.1",
+  "released_at": "2026-12-15",
+  "notes": "1. 根治 Kimi 本机引擎频繁报错问题：\n   - 修复便携 Git Bash 缺少 etc/fstab 导致每次执行终端命令必报 cd: /c/... No such file or directory 的问题，并优先自动调用系统完整 Git Bash\n   - 升级内置 Kimi Code CLI 至最新版，多版本并存时自动优先选择更新版本\n   - 新增过期/跨目录 --session 自动自愈重建、无效/退役模型自动回退默认模型、网络抖动与 429 限流自动重试\n   - 修复超长工具输出行可能触发 LimitOverrunError 断流的问题，并补齐子进程 stdin=DEVNULL 防卡死与图片附件目录授权\n2. 修复请求出错时报错信息未落库导致刷新后瞬间消失的问题，并在 %APPDATA%\\YuiDesk\\yuidesk.log 记录可读诊断日志\n3. 同步加固 Kimi 官方 API 模式：接通用户超时设置，新增网络波动与 429/5xx 自动退避重试及更清晰的中文报错提示",
+  "min_patch_version": "1.5.0",
   "patch": {
     "filename": "YuiDesk_patch.zip",
-    "url": "https://github.com/tjcisyourdady-gif/YuiDesk/releases/download/v1.5.0/YuiDesk_patch.zip",
-    "sha256": "23fc9b3970571cdb94ba0107a294910c250dcdab385d366a19cee7c269b46300",
-    "size_bytes": 55656825
+    "url": "https://github.com/tjcisyourdady-gif/YuiDesk/releases/download/v1.5.1/YuiDesk_patch.zip",
+    "sha256": "cdd288e319ad20c45fda9724da106525bab5d70a6d6019d6e3cb89cba7512d94",
+    "size_bytes": 11569250
   },
   "full": {
     "filename": "YuiDesk_portable.zip",
-    "url": "https://github.com/tjcisyourdady-gif/YuiDesk/releases/download/v1.5.0/YuiDesk_portable.zip",
-    "sha256": "d0053c87dfc4cbab4d65a8d900dd4b55e8c49eeba326d2405a5ea52c084f4154",
-    "size_bytes": 377759646
+    "url": "https://github.com/tjcisyourdady-gif/YuiDesk/releases/download/v1.5.1/YuiDesk_portable.zip",
+    "sha256": "015d46fef6d948d9d8b8dd8e9196a40c27772568f4791a2be36acda39abbe920",
+    "size_bytes": 375143087
   }
 }
