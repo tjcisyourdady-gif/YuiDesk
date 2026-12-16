@@ -1,18 +1,18 @@
 {
-  "version": "1.5.1",
-  "released_at": "2026-12-15",
-  "notes": "1. 根治 Kimi 本机引擎频繁报错问题：\n   - 修复便携 Git Bash 缺少 etc/fstab 导致每次执行终端命令必报 cd: /c/... No such file or directory 的问题，并优先自动调用系统完整 Git Bash\n   - 升级内置 Kimi Code CLI 至最新版，多版本并存时自动优先选择更新版本\n   - 新增过期/跨目录 --session 自动自愈重建、无效/退役模型自动回退默认模型、网络抖动与 429 限流自动重试\n   - 修复超长工具输出行可能触发 LimitOverrunError 断流的问题，并补齐子进程 stdin=DEVNULL 防卡死与图片附件目录授权\n2. 修复请求出错时报错信息未落库导致刷新后瞬间消失的问题，并在 %APPDATA%\\YuiDesk\\yuidesk.log 记录可读诊断日志\n3. 同步加固 Kimi 官方 API 模式：接通用户超时设置，新增网络波动与 429/5xx 自动退避重试及更清晰的中文报错提示",
+  "version": "1.6.0",
+  "released_at": "2026-12-16",
+  "notes": "1. 怪物猎人崛起·水芸绘本蓝猫 Kit T. 重磅升级至 38 帧炎火村豪华版：\n   - 新增 8 帧同风格毛毡 3D 炎火村动作：翔虫飞跃、木桶泡温泉、营地烤肉架、炎火村钓鱼、茶馆捣兔团子、水芸绘本画爪印、福木兔停耳贴贴、随从隐秘队扛宝袋\n   - 清理旧帧游离杂点并校准吃文件与放大镜手部锚点，待机自动轮播全部炎火村动作与早/午/傍晚/深夜时段问候台词\n2. 全面升级桌面专属粒子特效与交互菜单：\n   - 治疗泡泡、大爆桶G燃烧引信火星、猫式击龙枪蓄力金光、温泉蒸汽、钓鱼水波与上钩叹号、烤肉篝火火星、翔虫萤光、摸头爱心等全套实时特效，气泡/浮条/菜单自动适配角色主题色\n   - 右键新增「Kit T. 炎火村绝技表演」快捷子菜单，一键触发巧使神签占卜与全部招牌动作；设置页动作预览同步动态展示全部新增动作\n3. 深度扩充离线养成系统与专属 AI 人设：\n   - 新增「巧使神签占卜」（6 档真随机运势）与「随从隐秘队派遣」（随机赚币并概率掉落免费道具进背包）\n   - 新增蓝猫专属「炎火村专属玩法」7 项独立动作、3 件新商品（炎火秘制带骨烤肉 / 超级发光木天蓼球 / 水芸亲签狩猎指南书）、修复木天蓼特饮显示，以及炎火村靛蓝主题界面、专属成长称号与成就\n   - 新增专属 AI 聊天人设「水芸绘本猫 Kit T.」",
   "min_patch_version": "1.5.0",
   "patch": {
     "filename": "YuiDesk_patch.zip",
-    "url": "https://github.com/tjcisyourdady-gif/YuiDesk/releases/download/v1.5.1/YuiDesk_patch.zip",
-    "sha256": "cdd288e319ad20c45fda9724da106525bab5d70a6d6019d6e3cb89cba7512d94",
-    "size_bytes": 11569250
+    "url": "https://github.com/tjcisyourdady-gif/YuiDesk/releases/download/v1.6.0/YuiDesk_patch.zip",
+    "sha256": "989411be140279c722f4792ee7a0c50e419f756bd57a17056cf08622970ebfaa",
+    "size_bytes": 19291090
   },
   "full": {
     "filename": "YuiDesk_portable.zip",
-    "url": "https://github.com/tjcisyourdady-gif/YuiDesk/releases/download/v1.5.1/YuiDesk_portable.zip",
-    "sha256": "015d46fef6d948d9d8b8dd8e9196a40c27772568f4791a2be36acda39abbe920",
-    "size_bytes": 375143087
+    "url": "https://github.com/tjcisyourdady-gif/YuiDesk/releases/download/v1.6.0/YuiDesk_portable.zip",
+    "sha256": "ec1ac7a408ccf4ed4b0fff8893bd2b54a4659c27f3f98aac6507f8b4097746b4",
+    "size_bytes": 377090627
   }
 }

@@ -134,8 +134,32 @@
     .fill-hunger { background: #f59e0b; }
     .fill-mood { background: #ec4899; }
     .fill-energy { background: #10b981; }
-    .fill-exp { background: #e56b4d; }
+    .fill-exp { background: var(--accent); }
     .bar-val { text-align: right; font-size: 11px; color: var(--muted); }
+
+    .highlight-banner {
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      font-size: 11.5px;
+      line-height: 1.45;
+      font-weight: 500;
+    }
+
+    .extra-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 9px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      border: 1px dashed var(--accent);
+    }
+    .extra-section .act-btn {
+      background: var(--surface);
+    }
 
     .actions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
     .act-btn {
@@ -179,7 +203,7 @@
     }
     .ach-card.unlocked {
       opacity: 1;
-      border-color: rgba(229, 107, 77, 0.5);
+      border-color: var(--accent);
       background: var(--accent-soft);
     }
     .ach-title { font-size: 12px; font-weight: 600; }
@@ -242,7 +266,17 @@
           </div>
         </div>
 
+        <div id="careHighlight" class="highlight-banner hidden"></div>
+
         <div class="actions-grid" id="actionsGrid">
+          <button class="act-btn" data-act="fortune">
+            <div class="act-name">每日抽签占卜</div>
+            <div class="act-meta">随机运势 · 赢零花钱与经验</div>
+          </button>
+          <button class="act-btn" data-act="expedition">
+            <div class="act-name">出门寻宝探险</div>
+            <div class="act-meta">精力-16  赚20~38币 掉道具</div>
+          </button>
           <button class="act-btn" data-act="pet">
             <div class="act-name">摸摸头</div>
             <div class="act-meta">心情+12  经验+8</div>
@@ -275,6 +309,11 @@
             <div class="act-name">午睡小憩</div>
             <div class="act-meta">精力+36  恢复元气</div>
           </button>
+        </div>
+
+        <div id="skinExtraSection" class="extra-section hidden">
+          <div id="skinExtraTitle" class="section-title" style="color:var(--accent);margin-top:0;">角色专属玩法</div>
+          <div class="actions-grid" id="skinExtraGrid"></div>
         </div>
 
         <div class="logs-box">
@@ -319,6 +358,8 @@
     });
 
     const DEFAULT_ACTION_NAMES = {
+      fortune: "每日抽签占卜",
+      expedition: "出门寻宝探险",
       pet: "摸摸头",
       praise: "夸夸她",
       music: "戴耳机听歌",
@@ -329,13 +370,46 @@
       nap: "午睡小憩",
     };
 
+    function applySkinAccent(hex) {
+      if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      const dark = `rgb(${Math.max(0, r - 22)}, ${Math.max(0, g - 22)}, ${Math.max(0, b - 22)})`;
+      const soft = `rgba(${r}, ${g}, ${b}, 0.09)`;
+      document.documentElement.style.setProperty("--accent", hex);
+      document.documentElement.style.setProperty("--accent-hover", dark);
+      document.documentElement.style.setProperty("--accent-soft", soft);
+    }
+
+    function showHighlight(text) {
+      const box = $("careHighlight");
+      if (!box) return;
+      if (!text) {
+        box.classList.add("hidden");
+        box.textContent = "";
+        return;
+      }
+      box.textContent = text;
+      box.classList.remove("hidden");
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
     function render(s) {
+      applySkinAccent(s.accent_color || "#e56b4d");
       $("petName").textContent = s.pet_name || "小唯";
       $("lvBadge").textContent = `Lv.${s.level} ${s.title}`;
       $("coinPill").textContent = `${s.coins} 币`;
       $("statusText").textContent = s.status_text || "";
 
-      // 按当前桌宠角色自动同步互动动作与小卖部标题（如四足小狐狸自动显示扑毛线球/盯小蝴蝶/翻肚皮等）
+      // 按当前桌宠角色自动同步互动动作、专属玩法与小卖部标题
       const actLabels = s.action_labels || {};
       document.querySelectorAll("#actionsGrid .act-btn").forEach((btn) => {
         const key = btn.dataset.act;
@@ -344,6 +418,27 @@
       });
       if ($("shopSectionTitle") && s.shop_title) {
         $("shopSectionTitle").textContent = s.shop_title;
+      }
+
+      const extraSec = $("skinExtraSection");
+      const extraGrid = $("skinExtraGrid");
+      const extras = Array.isArray(s.extra_actions) ? s.extra_actions : [];
+      if (extraSec && extraGrid) {
+        if (extras.length) {
+          extraSec.classList.remove("hidden");
+          if ($("skinExtraTitle")) {
+            $("skinExtraTitle").textContent = s.extra_section_title || "角色专属玩法";
+          }
+          extraGrid.innerHTML = extras.map((a) => `
+            <button class="act-btn" data-skin-act="${escapeHtml(a.id)}">
+              <div class="act-name">${escapeHtml(a.name)}</div>
+              <div class="act-meta">${escapeHtml(a.meta || "")}</div>
+            </button>
+          `).join("");
+        } else {
+          extraSec.classList.add("hidden");
+          extraGrid.innerHTML = "";
+        }
       }
 
       $("barHunger").style.width = `${s.hunger}%`;
@@ -417,6 +512,17 @@
       const res = await fetch(`/api/care/action/${encodeURIComponent(btn.dataset.act)}`, { method: "POST" });
       const data = await res.json();
       if (data.state) render(data.state);
+      if (data.highlight) showHighlight(data.highlight);
+      showToast(data.message || "");
+    });
+
+    $("skinExtraGrid").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-skin-act]");
+      if (!btn) return;
+      const res = await fetch(`/api/care/skin-action/${encodeURIComponent(btn.dataset.skinAct)}`, { method: "POST" });
+      const data = await res.json();
+      if (data.state) render(data.state);
+      if (data.bubble) showHighlight(data.bubble);
       showToast(data.message || "");
     });
 

@@ -1,19 +1,19 @@
 {
   "id": "kit_t",
-  "name": "怪物猎人崛起·水芸绘本猫 Kit T.（30 帧实机全动画）",
+  "name": "怪物猎人崛起·水芸绘本猫 Kit T.（38 帧炎火村豪华版）",
   "author": "YuiDesk",
-  "description": "100% 还原《怪物猎人崛起：曙光》水芸《狩猎指南书》官方「猫系列（Kit T.）」实机毛毡玩偶建模：高尖靛蓝猫耳头套、固定呆滞 oωo 玩偶脸、大圆球猫爪、圆滚滚米色肚腩与深灰蓝忍者围巾，全套 30 帧炎火村原版动作（猫尾草逗猫、举高高、治疗泡泡、强化咆哮、应援太鼓、猫式击龙枪、巧使神签、翔虫侦察、吃三色兔团子、大爆桶 G）",
+  "description": "100% 还原《怪物猎人崛起：曙光》水芸《狩猎指南书》官方「猫系列（Kit T.）」实机毛毡玩偶建模：高尖靛蓝猫耳头套、固定呆滞 oωo 玩偶脸、大圆球猫爪与深灰蓝忍者围巾。重磅扩充至 38 帧全动画（新增翔虫飞跃、木桶泡温泉、炎火村钓鱼、营地烤肉架、茶馆捣兔团子、水芸绘本画画、福木兔停肩、随从隐秘队扛宝袋），搭配巧使神签真·随机占卜、随从隐秘队寻宝、时段问候台词、专属炎火村蓝主题养成与全套粒子特效！",
   "render_mode": "image",
   "accent_color": "#4A569E",
   "size_multiplier": 1.16,
-  "default_persona_id": "yui_cheerful",
+  "default_persona_id": "kit_t_palico",
   "file_anchors": {
-    "eat_x": 0.18,
-    "eat_y": 0.00,
+    "eat_x": 0.22,
+    "eat_y": -0.02,
     "eat_chew_x": 0.0,
-    "eat_chew_y": 0.12,
-    "inspect_x": 0.24,
-    "inspect_y": 0.04
+    "eat_chew_y": 0.08,
+    "inspect_x": 0.28,
+    "inspect_y": 0.02
   },
   "state_labels": {
     "speaking": "强化咆哮",
@@ -31,10 +31,60 @@
     "music_dance": "炎火村击掌舞",
     "stretch": "玩木天蓼球",
     "shy_blush": "双爪捂脸呆萌",
-    "proud_pose": "搬运大爆桶G"
+    "proud_pose": "搬运大爆桶G",
+    "wirebug_swing": "翔虫飞跃",
+    "hot_spring": "木桶泡温泉",
+    "fishing": "炎火村钓鱼",
+    "roast_meat": "营地烤肉架",
+    "dango_cook": "茶馆捣兔团子",
+    "paint_scroll": "水芸绘本画画",
+    "cahoot_perch": "福木兔贴贴",
+    "plunder_pilfer": "随从隐秘队扛宝"
   },
+  "showcase_title": "Kit T. 炎火村绝技表演",
+  "showcase_actions": [
+    { "id": "fortune", "kind": "fortune", "name": "巧使神签 · 今日猎人运势" },
+    { "id": "wirebug_swing", "kind": "state", "state": "wirebug_swing", "name": "翔虫飞跃特技", "bubble": "oωo 翔虫丝起飞！炎火村空中巡逻中喵！", "duration": 4.8 },
+    { "id": "hot_spring", "kind": "state", "state": "hot_spring", "name": "木桶泡温泉", "bubble": "oωo 头顶白毛巾泡热乎乎的炎火村木桶温泉，毛毡都蓬松了喵~", "duration": 5.5 },
+    { "id": "roast_meat", "kind": "state", "state": "roast_meat", "name": "怪猎经典烤肉架", "bubble": "oωo 滋啦滋啦……上手に焼けました！烤得正好的带骨大肉喵！", "duration": 5.2 },
+    { "id": "fishing", "kind": "state", "state": "fishing", "name": "炎火村钓鱼摸鱼", "bubble": "oωo 盯着红白浮标一动不动……感觉今天能钓起黄金鱼喵！", "duration": 5.2 },
+    { "id": "dango_cook", "kind": "state", "state": "dango_cook", "name": "茶馆捣三色兔团子", "bubble": "oωo 嘿咻嘿咻！帮艾草妹妹捣出最软糯的兔团子喵！", "duration": 4.8 },
+    { "id": "paint_scroll", "kind": "state", "state": "paint_scroll", "name": "水芸绘本画爪印", "bubble": "oωo 蘸点靛蓝墨汁，在水芸的《狩猎指南书》上盖个本喵签名爪印喵~", "duration": 5.0 },
+    { "id": "cahoot_perch", "kind": "state", "state": "cahoot_perch", "name": "福木兔停耳贴贴", "bubble": "oωo 福木兔把本喵的猫耳当成鸟窝了……一动不敢动喵。", "duration": 5.0 },
+    { "id": "plunder_pilfer", "kind": "state", "state": "plunder_pilfer", "name": "收集猫扛大宝袋", "bubble": "oωo 趁怪物不注意摸了一整袋金币和天鳞跑路喵！", "duration": 4.8 },
+    { "id": "tea", "kind": "state", "state": "tea", "name": "吹治疗泡泡", "bubble": "oωo 咕噜咕噜吹出一串发光治疗泡泡，猎人累了快戳一戳回血喵！", "duration": 4.8 },
+    { "id": "proud_pose", "kind": "state", "state": "proud_pose", "name": "高举大爆桶 G", "bubble": "oωo 眠爆准备就绪！高举大爆桶 G 待命中喵！", "duration": 4.6 }
+  ],
+  "idle_extras": [
+    { "state": "hot_spring", "bubble": "oωo 忙完一阵先泡个炎火村热温泉缓一缓喵~" },
+    { "state": "fishing", "bubble": "oωo 炎火村池塘边静静垂钓中……浮标动了没喵？" },
+    { "state": "roast_meat", "bubble": "oωo 哒哒哒哒~ 正在匀速摇烤肉架，千万别烤焦喵！" },
+    { "state": "cahoot_perch", "bubble": "oωo 福木兔又飞来停在本喵猫耳上了喵~" },
+    { "state": "paint_scroll", "bubble": "oωo 在卷轴上认真临摹水芸的绘本中喵！" },
+    { "state": "dango_cook", "bubble": "oωo 咚哒咚哒！现捣炎火村限定兔团子喵！" },
+    { "state": "wirebug_swing", "bubble": "oωo 嗖——拉着翔虫丝在桌面荡一圈喵！" },
+    { "state": "plunder_pilfer", "bubble": "oωo 隐秘队顺手摸回一袋闪闪发光的素材喵！" },
+    { "state": "proud_pose", "bubble": "oωo 虽然面瘫，但本喵正得意地举着大爆桶 G 喵！" },
+    { "state": "shy_blush", "bubble": "oωo 盯太久本喵也会双球爪捂脸的喵……" }
+  ],
   "care_overrides": {
+    "default_pet_name": "蓝猫 Kit T.",
     "shop_title": "炎火村随从广场与茶馆补给站（购买后可从背包投喂或送给绘本猫 Kit T.）",
+    "extra_section_title": "炎火村专属玩法（蓝猫 Kit T. 独家动作）",
+    "level_titles": [
+      "见习绘本随从",
+      "炎火村茶馆常客",
+      "水芸御用模特猫",
+      "王牌收集随从猫",
+      "炎火村传说随从"
+    ],
+    "status_texts": {
+      "hungry": "oωo 肚子咕噜叫了，五兄弟里最能吃的本喵想吃大饭团和兔团子喵！",
+      "tired": "oωo 精力见底啦，让本喵去木桶泡个温泉或在营地趴平打盹喵~",
+      "happy": "oωo 心情超棒！强化咆哮 + 应援太鼓双 buff 拉满喵！",
+      "normal": "oωo 炎火村随从猫 Kit T. 乖乖蹲守桌面，随时听候猎人差遣喵。",
+      "bored": "oωo 有点闲得发慌，快用猫尾草逗我、抽支巧使神签或派我去寻宝喵！"
+    },
     "actions": {
       "pet": { "name": "猫尾草逗猫", "bubble": "oωo 盯着猫尾草扑来扑去，玩得超开心喵！" },
       "praise": { "name": "夸夸绘本老幺", "bubble": "oωo 虽然面无表情，但本喵心里已经举起大爆桶 G 庆祝了喵！" },
@@ -43,15 +93,150 @@
       "guitar": { "name": "敲应援太鼓", "bubble": "咚咚咚！应援太鼓攻击力 UP 生效，顺便摸来 22 枚零花钱喵！" },
       "study": { "name": "架猫式击龙枪", "bubble": "巧使神签抽中大吉！猫式击龙枪全弹发射，熟练度暴涨喵！" },
       "stretch": { "name": "玩木天蓼球", "bubble": "oωo 蹭蹭发光木天蓼球，全属性强化发动喵！" },
-      "nap": { "name": "营地趴平打盹", "bubble": "oωo 在营地地板上啪叽趴平打盹中，Zzz..." }
+      "nap": { "name": "营地趴平打盹", "bubble": "oωo 在营地地板上啪叽趴平打盹中，Zzz..." },
+      "fortune": { "name": "巧使神签占卜", "bubble": "oωo 摇一摇炎火村巧使神签，看看今天狩猎运势喵！" },
+      "expedition": { "name": "随从隐秘队派遣", "pet_state": "plunder_pilfer", "bubble": "oωo 收集猫掠夺技能发动，扛着大宝袋凯旋归来喵！" }
     },
+    "fortune_tiers": [
+      { "tier": "炎火大吉", "weight": 18, "coins": 30, "exp": 28, "mood": 22, "pet_state": "happy", "text": "oωo 巧使神签·超大吉！今日猫式击龙枪百发百中、一发入魂出天鳞！零花钱 +30！" },
+      { "tier": "茶馆中吉", "weight": 26, "coins": 20, "exp": 20, "mood": 15, "pet_state": "dango_cook", "text": "oωo 巧使神签·中吉！团子医疗术与催眠术双双发动，工作超顺手！零花钱 +20！" },
+      { "tier": "翔虫小吉", "weight": 24, "coins": 14, "exp": 15, "mood": 12, "pet_state": "wirebug_swing", "text": "oωo 巧使神签·小吉！翔虫冷却极速恢复，摸鱼效率翻倍喵！零花钱 +14！" },
+      { "tier": "温泉吉签", "weight": 16, "coins": 12, "exp": 14, "mood": 10, "pet_state": "hot_spring", "text": "oωo 巧使神签·吉！宜泡温泉、啃烤肉、稳步推进手头委托喵！零花钱 +12！" },
+      { "tier": "福木兔末吉", "weight": 10, "coins": 10, "exp": 12, "mood": 8, "pet_state": "cahoot_perch", "text": "oωo 巧使神签·末吉！别急，福木兔正替你从高空侦察好运方向喵！零花钱 +10！" },
+      { "tier": "爆桶大凶·转运", "weight": 6, "coins": 18, "exp": 24, "mood": 10, "pet_state": "error", "text": "oωo 轰隆！大爆桶 G 提前炸糊了喵！但炎火村工会立刻补贴 18 枚安慰转运币！" }
+    ],
+    "extra_actions": [
+      {
+        "id": "hot_spring",
+        "name": "木桶泡温泉",
+        "meta": "精力+32  心情+18  经验+12",
+        "energy_cost": 0,
+        "hunger": -2,
+        "mood": 18,
+        "energy": 32,
+        "exp": 12,
+        "coins_reward": 0,
+        "pet_state": "hot_spring",
+        "duration": 5.2,
+        "bubble": "oωo 头顶白毛巾泡进热腾腾的木桶温泉，毛毡都舒展开了喵~"
+      },
+      {
+        "id": "fishing",
+        "name": "炎火村钓鱼",
+        "meta": "精力-6  赚15币  心情+14  经验+18",
+        "energy_cost": 6,
+        "hunger": -3,
+        "mood": 14,
+        "energy": -6,
+        "exp": 18,
+        "coins_reward": 15,
+        "pet_state": "fishing",
+        "duration": 5.0,
+        "bubble": "oωo 甩竿命中！钓上一条闪亮黄金鱼换了 15 枚零花钱喵！",
+        "quest_key": "work"
+      },
+      {
+        "id": "roast_meat",
+        "name": "营地烤大肉",
+        "meta": "精力-5  饱食+22  心情+15  经验+16",
+        "energy_cost": 5,
+        "hunger": 22,
+        "mood": 15,
+        "energy": -5,
+        "exp": 16,
+        "coins_reward": 0,
+        "pet_state": "roast_meat",
+        "duration": 5.0,
+        "bubble": "oωo 上手に焼けました！金黄流油的烤肉出炉，饱食度蹭蹭涨喵！",
+        "quest_key": "feed"
+      },
+      {
+        "id": "dango_cook",
+        "name": "茶馆捣团子",
+        "meta": "精力-8  饱食+14  赚16币  经验+20",
+        "energy_cost": 8,
+        "hunger": 14,
+        "mood": 14,
+        "energy": -8,
+        "exp": 20,
+        "coins_reward": 16,
+        "pet_state": "dango_cook",
+        "duration": 4.8,
+        "bubble": "oωo 帮艾草捣完三色兔团子，不仅偷吃了一串还拿到 16 枚打工币喵！",
+        "quest_key": "work"
+      },
+      {
+        "id": "paint_scroll",
+        "name": "水芸绘本画画",
+        "meta": "精力-6  心情+18  经验+24",
+        "energy_cost": 6,
+        "hunger": -2,
+        "mood": 18,
+        "energy": -6,
+        "exp": 24,
+        "coins_reward": 8,
+        "pet_state": "paint_scroll",
+        "duration": 5.0,
+        "bubble": "oωo 在卷轴上印满靛蓝猫爪印，水芸夸本喵画得极有灵魂，赏 8 枚稿费喵！"
+      },
+      {
+        "id": "cahoot_perch",
+        "name": "福木兔贴贴",
+        "meta": "心情+22  精力+8  经验+14",
+        "energy_cost": 0,
+        "hunger": 0,
+        "mood": 22,
+        "energy": 8,
+        "exp": 14,
+        "coins_reward": 0,
+        "pet_state": "cahoot_perch",
+        "duration": 4.8,
+        "bubble": "oωo 福木兔乖乖蹲在本喵猫耳上打呼噜，治愈力 MAX 喵！",
+        "quest_key": "pet"
+      },
+      {
+        "id": "wirebug_swing",
+        "name": "翔虫飞跃特训",
+        "meta": "精力-10  赚20币  经验+26",
+        "energy_cost": 10,
+        "hunger": -5,
+        "mood": 16,
+        "energy": -10,
+        "exp": 26,
+        "coins_reward": 20,
+        "pet_state": "wirebug_swing",
+        "duration": 4.8,
+        "bubble": "oωo 嗖嗖嗖！完成炎火村高空翔虫特训，顺路捡回 20 枚闪亮金币喵！",
+        "quest_key": "work"
+      }
+    ],
     "items": {
-      "black_tea": { "name": "治疗泡泡露", "bubble": "咕噜咕噜吹出好多发光治疗泡泡，体力瞬间回满喵！" },
+      "black_tea": { "name": "治疗泡泡露", "bubble": "oωo 咕噜咕噜吹出好多发光治疗泡泡，体力瞬间回满喵！" },
       "dorayaki": { "name": "炎火大饭团", "bubble": "oωo 最喜欢白米饭团啦！五兄弟里最能吃的就是本喵！" },
-      "strawberry_cake": { "name": "三色兔团子", "bubble": "茶馆现串的粉白绿三色兔团子！团子医疗术发动喵！" },
-      "matcha_pudding": { "name": "团子短期催眠点心", "bubble": "香喷喷的茶点心下肚，干活效率全开喵！" },
-      "coffee_blend": { "name": "木天蓼特饮", "bubble": "喝完木天蓼特饮直接进入兴奋强化状态喵！" },
-      "guitar_pick": { "name": "水芸手绘护符", "bubble": "oωo 是水芸画的新绘本护符吗？双球爪捧紧收藏起来喵~" }
+      "strawberry_cake": { "name": "三色兔团子", "bubble": "oωo 茶馆现串的粉白绿三色兔团子！团子医疗术发动喵！" },
+      "matcha_pudding": { "name": "团子短期催眠点心", "bubble": "oωo 香喷喷的炎火茶点心下肚，干活效率全开喵！" },
+      "lemon_soda": { "name": "木天蓼特饮", "bubble": "oωo 喝完木天蓼特饮直接进入兴奋强化状态，精力拉满喵！" },
+      "guitar_pick": { "name": "水芸手绘护符", "bubble": "oωo 是水芸画的新绘本护符吗？双球爪捧紧收藏起来喵~" },
+      "grilled_meat": { "name": "炎火秘制带骨烤肉", "pet_state": "roast_meat", "bubble": "oωo 上手に焼けました！外焦里嫩的猎人秘制烤肉最棒了喵！" },
+      "catnip_ball": { "name": "超级发光木天蓼球", "pet_state": "stretch", "bubble": "oωo 抱住超级发光木天蓼球滚来滚去，浑身冒星星喵！" },
+      "kamura_scroll": { "name": "水芸亲签《狩猎指南书》", "pet_state": "paint_scroll", "bubble": "oωo 哇！竟然是水芸亲笔签名的限量绘本，本喵立刻印上爪印珍藏喵！" }
+    },
+    "quests": {
+      "q_checkin": "炎火村每日签到打卡",
+      "q_pet": "今天用猫尾草逗猫或福木兔贴贴 3 次",
+      "q_feed": "投喂兔团子/烤肉或补给品 2 次",
+      "q_work": "完成太鼓/击龙枪/钓鱼/寻宝等委托 1 次"
+    },
+    "achievements": {
+      "a_first": { "title": "炎火村初遇", "desc": "与绘本蓝猫 Kit T. 完成第 1 次互动" },
+      "a_pet10": { "title": "猫尾草大师", "desc": "累计逗猫摸头 10 次" },
+      "a_feed10": { "title": "茶馆大胃王", "desc": "累计投喂团子与美食 10 次" },
+      "a_work5": { "title": "随从广场王牌", "desc": "累计完成炎火村特训/委托 5 次" },
+      "a_eat5": { "title": "文件饭团吞噬者", "desc": "累计吃掉 5 个文件图标" },
+      "a_lv5": { "title": "炎火村信赖搭档", "desc": "与 Kit T. 亲密等级达到 Lv.5" },
+      "a_lv10": { "title": "永恒狩猎拍档", "desc": "与 Kit T. 亲密等级达到 Lv.10" },
+      "a_fortune5": { "title": "巧使神签欧皇", "desc": "累计摇动巧使神签 5 次" },
+      "a_expedition5": { "title": "随从隐秘队队长", "desc": "累计派遣随从隐秘队寻宝 5 次" }
     }
   },
   "states": {
@@ -84,23 +269,84 @@
     "sit_swing": "sit_swing.png",
     "music_dance": "music_dance.png",
     "shy_blush": "shy_blush.png",
-    "proud_pose": "proud_pose.png"
+    "proud_pose": "proud_pose.png",
+    "wirebug_swing": "wirebug_swing.png",
+    "hot_spring": "hot_spring.png",
+    "fishing": "fishing.png",
+    "roast_meat": "roast_meat.png",
+    "dango_cook": "dango_cook.png",
+    "paint_scroll": "paint_scroll.png",
+    "cahoot_perch": "cahoot_perch.png",
+    "plunder_pilfer": "plunder_pilfer.png"
+  },
+  "time_bubbles": {
+    "morning": [
+      "oωo 早安猎人！先来一串热乎乎的三色兔团子开启今天的狩猎委托喵！",
+      "oωo 炎火村的清晨空气真好，翔虫也都充能完毕了喵！",
+      "oωo 早上好喵！要不要先右键摇一支「巧使神签」测测今天的欧气？"
+    ],
+    "noon": [
+      "oωo 午饭时间到！本喵已经把烤肉架架好了，猎人也记得按时吃饭喵！",
+      "oωo 中午犯困的话，不如学本喵去木桶里泡个热汤或者趴平打个盹喵~"
+    ],
+    "evening": [
+      "oωo 傍晚收工啦！今天的委托进度怎么样？需要本喵帮你整理总结吗喵？",
+      "oωo 夕阳西下，正好适合在炎火村池塘边钓会儿鱼放空大脑喵~"
+    ],
+    "late_night": [
+      "oωo 已经很晚啦猎人，别刷天鳞肝到通宵，早点回营地睡觉喵！",
+      "oωo 深夜陪伴模式启动……本喵会睁着 oωo 大眼睛安静陪你收尾的喵。"
+    ]
   },
   "bubbles": {
     "idle": [
       "oωo 炎火村随从猫 Kit T. 待命中，今天狩猎什么任务喵？",
-      "把文件拖给本喵，可以用收集猫放大镜鉴定，或者当饭团一口啃掉喵！",
-      "拖到屏幕边边的话，本喵会用 oωo 眼神扒墙角偷偷盯着你哦~",
-      "点「养成」可以用猫尾草逗我、敲应援太鼓，还能架猫式击龙枪喵！"
+      "oωo 把文件拖给本喵，可以用收集猫放大镜鉴定，或者当饭团一口啃掉喵！",
+      "oωo 拖到屏幕边边的话，本喵会用 oωo 眼神扒墙角偷偷盯着你哦~",
+      "oωo 右键本喵可以打开「炎火村绝技表演」，还能直接摇巧使神签测运势喵！",
+      "oωo 点「养成」可以带本喵木桶泡温泉、炎火村钓鱼、烤大肉、派隐秘队寻宝喵！",
+      "oωo 虽然脸一直是 oωo 面无表情，但本喵内心其实超热闹的喵。",
+      "oωo 水芸姐姐画《狩猎指南书》的时候，本喵可是一动不动当了三小时模特喵！",
+      "oωo 别看我只是毛毡玩偶，大爆桶 G 和猫式击龙枪我可都随身带着呢喵。",
+      "oωo 五兄弟里谁最能吃三色兔团子？……当然是本喵 Kit T. 啦喵！",
+      "oωo 鼠标在我头顶轻轻来回蹭一蹭，就能触发猫尾草逗猫互动哦喵~",
+      "oωo 福木兔刚刚路过说，今天你写的代码大概率一遍过喵！",
+      "oωo 觉得累了就让本喵吹一串发光治疗泡泡帮你回回血喵~"
     ],
     "happy": [
-      "oωo QUEST CLEAR！任务完美达成喵！"
+      "oωo QUEST CLEAR！任务完美达成喵！",
+      "oωo 干得漂亮猎人！已经放好大爆桶 G 准备烟花庆祝了喵！",
+      "oωo 剥取成功！满满都是金光闪闪的成果喵！",
+      "oωo 应援太鼓敲起来！本喵为你颁发育成最高好评喵！"
     ],
     "error": [
-      "oωo 大爆桶炸晕连不上 Kimi 了喵，右键我检查一下设置吧~"
+      "oωo 轰隆！大爆桶炸晕连不上 Kimi 了喵，右键我检查一下设置吧~",
+      "oωo 唔……翔虫信号断线了喵，稍后再试或者点设置检查下连接吧！",
+      "oωo 好像踩到麻痹陷阱卡住了喵，右键看看 Kimi 引擎状态吧~"
     ],
     "sleep": [
-      "oωo 在营地趴平打盹中……有新委托随时戳醒本喵！"
+      "oωo 在营地趴平打盹中……有新委托随时戳醒本喵！",
+      "oωo 梦见一座堆成山的三色兔团子……Zzz...",
+      "oωo 泡完温泉困困的，先在桌面地板摊成蓝猫饼休息一下喵……"
+    ],
+    "peek": [
+      "oωo 扒着屏幕边边用固定玩偶眼默默凝视你喵……",
+      "oωo 暗中观察猎人有没有在认真摸鱼喵~",
+      "oωo 随从猫隐身潜伏中……其实两个蓝耳朵早就露馅了喵！"
+    ],
+    "drag": [
+      "oωo 炎火村举高高！双腿悬空晃悠中喵！",
+      "oωo 咦？要带本喵去哪个狩猎场喵？",
+      "oωo 抓稳毛毡头套，别把本喵的忍者围巾甩飞了喵！"
+    ],
+    "eat": [
+      "oωo 当成炎火大饭团一口一口啃光喵！",
+      "oωo 嘎嘣脆！味道比三色兔团子还奇妙喵！",
+      "oωo 吃光光，肚子圆滚滚更像毛毡球了喵！"
+    ],
+    "file_catch": [
+      "oωo 啊——举起双球爪准备接住狩猎素材喵！",
+      "oωo 扔过来吧！要鉴定还是当饭团吃掉都听猎人的喵！"
     ]
   }
 }

@@ -126,6 +126,10 @@ def load_skin_from_dir(skin_dir: Path, source: str = "user") -> dict[str, Any] |
         "file_anchors": meta.get("file_anchors") if isinstance(meta.get("file_anchors"), dict) else {},
         "state_labels": meta.get("state_labels") if isinstance(meta.get("state_labels"), dict) else {},
         "care_overrides": meta.get("care_overrides") if isinstance(meta.get("care_overrides"), dict) else {},
+        "idle_extras": meta.get("idle_extras") if isinstance(meta.get("idle_extras"), list) else [],
+        "showcase_actions": meta.get("showcase_actions") if isinstance(meta.get("showcase_actions"), list) else [],
+        "showcase_title": str(meta.get("showcase_title") or ""),
+        "time_bubbles": meta.get("time_bubbles") if isinstance(meta.get("time_bubbles"), dict) else {},
         "bubbles": meta.get("bubbles") or {
             "idle": [
                 "今天也要元气满满哦~ ✨",

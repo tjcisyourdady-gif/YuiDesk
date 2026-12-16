@@ -974,6 +974,14 @@ def create_app(
             "music_dance": "戴着耳机听歌摇摆",
             "shy_blush": "呜哇，好害羞呀",
             "proud_pose": "哼哼，很厉害吧",
+            "wirebug_swing": "翔虫飞跃特技中~",
+            "hot_spring": "热乎乎地泡木桶温泉中~",
+            "fishing": "静静垂钓等鱼上钩~",
+            "roast_meat": "滋啦滋啦烤大肉中~",
+            "dango_cook": "嘿咻嘿咻捣兔团子中~",
+            "paint_scroll": "在卷轴上认真作画中~",
+            "cahoot_perch": "和福木兔贴贴中~",
+            "plunder_pilfer": "扛着大宝袋满载而归~",
         }
         custom_label = state_labels.get(state_name)
         bubble = f"{custom_label}中~" if custom_label else bubble_map.get(state_name, "")
@@ -987,7 +995,39 @@ def create_app(
         ov = skin.get("care_overrides") or {}
         state = dict(state)
         state["skin_id"] = skin.get("id", "default_sprite")
+        state["accent_color"] = skin.get("accent_color") or "#E56B4D"
         state["shop_title"] = ov.get("shop_title") or "轻音部小卖部（购买后可随时从背包投喂或送礼）"
+        state["extra_section_title"] = ov.get("extra_section_title") or ""
+        state["extra_actions"] = ov.get("extra_actions") if isinstance(ov.get("extra_actions"), list) else []
+
+        # 若用户尚未改过默认昵称，按当前皮肤展示专属角色名
+        if state.get("pet_name") == "小唯" and ov.get("default_pet_name"):
+            state["pet_name"] = str(ov["default_pet_name"])
+
+        # 按当前皮肤替换成长称号
+        lv_titles = ov.get("level_titles")
+        if isinstance(lv_titles, list) and len(lv_titles) >= 5:
+            lv = int(state.get("level") or 1)
+            idx = 0 if lv < 4 else (1 if lv < 8 else (2 if lv < 13 else (3 if lv < 20 else 4)))
+            state["title"] = str(lv_titles[idx])
+
+        # 按当前皮肤替换状态描述
+        st_ov = ov.get("status_texts")
+        if isinstance(st_ov, dict):
+            hunger = int(state.get("hunger") or 0)
+            energy = int(state.get("energy") or 0)
+            mood = int(state.get("mood") or 0)
+            if hunger <= 25 and st_ov.get("hungry"):
+                state["status_text"] = str(st_ov["hungry"])
+            elif energy <= 22 and st_ov.get("tired"):
+                state["status_text"] = str(st_ov["tired"])
+            elif mood >= 85 and st_ov.get("happy"):
+                state["status_text"] = str(st_ov["happy"])
+            elif mood >= 55 and st_ov.get("normal"):
+                state["status_text"] = str(st_ov["normal"])
+            elif st_ov.get("bored"):
+                state["status_text"] = str(st_ov["bored"])
+
         state["action_labels"] = {
             k: v.get("name", "") for k, v in (ov.get("actions") or {}).items() if isinstance(v, dict)
         }
@@ -996,10 +1036,33 @@ def create_app(
             new_shop = []
             for it in state["shop"]:
                 it_copy = dict(it)
-                if it["id"] in item_ov and item_ov[it["id"]].get("name"):
-                    it_copy["name"] = item_ov[it["id"]]["name"]
+                if it["id"] in item_ov:
+                    if item_ov[it["id"]].get("name"):
+                        it_copy["name"] = item_ov[it["id"]]["name"]
+                    if item_ov[it["id"]].get("desc"):
+                        it_copy["desc"] = item_ov[it["id"]]["desc"]
                 new_shop.append(it_copy)
             state["shop"] = new_shop
+
+        quest_ov = ov.get("quests")
+        if isinstance(quest_ov, dict) and isinstance(state.get("quests"), list):
+            state["quests"] = [
+                {**q, "title": str(quest_ov.get(q["id"]) or q["title"])}
+                for q in state["quests"]
+            ]
+
+        ach_ov = ov.get("achievements")
+        if isinstance(ach_ov, dict) and isinstance(state.get("achievements"), list):
+            new_achs = []
+            for a in state["achievements"]:
+                a_copy = dict(a)
+                if a["id"] in ach_ov and isinstance(ach_ov[a["id"]], dict):
+                    if ach_ov[a["id"]].get("title"):
+                        a_copy["title"] = str(ach_ov[a["id"]]["title"])
+                    if ach_ov[a["id"]].get("desc"):
+                        a_copy["desc"] = str(ach_ov[a["id"]]["desc"])
+                new_achs.append(a_copy)
+            state["achievements"] = new_achs
         return state
 
     @app.get("/api/care/state")
@@ -1008,25 +1071,64 @@ def create_app(
 
     @app.post("/api/care/action/{action_id}")
     def api_care_action(action_id: str) -> dict[str, Any]:
-        res = care_engine.perform_action(action_id)
         skin = get_skin(db.get_settings().get("active_skin_id", "default_sprite"))
-        act_ov = ((skin.get("care_overrides") or {}).get("actions") or {}).get(action_id) or {}
-        bubble = str(act_ov.get("bubble") or res.get("bubble") or "")
-        if res.get("ok") and act_ov.get("name"):
-            res["message"] = f"{act_ov['name']}完成"
+        ov = skin.get("care_overrides") or {}
+        act_ov = (ov.get("actions") or {}).get(action_id) or {}
+        item_ov = ov.get("items") or {}
+        item_name_map = {k: str(v.get("name") or "") for k, v in item_ov.items() if isinstance(v, dict) and v.get("name")}
+        fortune_tiers = ov.get("fortune_tiers") if isinstance(ov.get("fortune_tiers"), list) else None
+
+        res = care_engine.perform_action(
+            action_id,
+            fortune_tiers=fortune_tiers,
+            item_name_map=item_name_map,
+            expedition_state=str(act_ov.get("pet_state") or ""),
+            expedition_label=str(act_ov.get("name") or ""),
+        )
+        # fortune 和 expedition 自带动态气泡，其余动作优先用皮肤定制气泡
+        if action_id in ("fortune", "expedition"):
+            bubble = str(res.get("bubble") or act_ov.get("bubble") or "")
+        else:
+            bubble = str(act_ov.get("bubble") or res.get("bubble") or "")
+            if res.get("ok") and act_ov.get("name"):
+                res["message"] = f"{act_ov['name']}完成"
+        pet_state = str((act_ov.get("pet_state") if action_id not in ("fortune",) else "") or res.get("pet_state") or "")
+        if res.get("state"):
+            res["state"] = _apply_skin_care_overrides(res["state"])
+        if bridge is not None and pet_state:
+            bridge.pet_timed_state_requested.emit(
+                pet_state,
+                bubble,
+                float(res.get("duration") or 3.8),
+            )
+        return res
+
+    @app.post("/api/care/skin-action/{action_id}")
+    def api_care_skin_action(action_id: str) -> dict[str, Any]:
+        skin = get_skin(db.get_settings().get("active_skin_id", "default_sprite"))
+        ov = skin.get("care_overrides") or {}
+        extra_list = ov.get("extra_actions") if isinstance(ov.get("extra_actions"), list) else []
+        spec = next((a for a in extra_list if isinstance(a, dict) and a.get("id") == action_id), None)
+        if not spec:
+            raise HTTPException(status_code=404, detail="当前角色未定义该专属动作")
+        res = care_engine.perform_skin_action(spec)
         if res.get("state"):
             res["state"] = _apply_skin_care_overrides(res["state"])
         if bridge is not None and res.get("pet_state"):
             bridge.pet_timed_state_requested.emit(
                 str(res["pet_state"]),
-                bubble,
-                float(res.get("duration") or 3.6),
+                str(res.get("bubble") or ""),
+                float(res.get("duration") or 4.6),
             )
         return res
 
     @app.post("/api/care/buy/{item_id}")
     def api_care_buy(item_id: str) -> dict[str, Any]:
         res = care_engine.buy_item(item_id)
+        skin = get_skin(db.get_settings().get("active_skin_id", "default_sprite"))
+        item_ov = ((skin.get("care_overrides") or {}).get("items") or {}).get(item_id) or {}
+        if res.get("ok") and item_ov.get("name"):
+            res["message"] = f"已购买「{item_ov['name']}」放入背包"
         if res.get("state"):
             res["state"] = _apply_skin_care_overrides(res["state"])
         return res
@@ -1037,11 +1139,14 @@ def create_app(
         skin = get_skin(db.get_settings().get("active_skin_id", "default_sprite"))
         item_ov = ((skin.get("care_overrides") or {}).get("items") or {}).get(item_id) or {}
         bubble = str(item_ov.get("bubble") or res.get("bubble") or "")
+        pet_state = str(item_ov.get("pet_state") or res.get("pet_state") or "")
+        if res.get("ok") and item_ov.get("name"):
+            res["message"] = f"已投喂/赠送「{item_ov['name']}」"
         if res.get("state"):
             res["state"] = _apply_skin_care_overrides(res["state"])
-        if bridge is not None and res.get("pet_state"):
+        if bridge is not None and pet_state:
             bridge.pet_timed_state_requested.emit(
-                str(res["pet_state"]),
+                pet_state,
                 bubble,
                 float(res.get("duration") or 3.8),
             )

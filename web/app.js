@@ -1,6 +1,6 @@
 (() => {
   const state = {
-    appVersion: "1.5.1",
+    appVersion: "1.6.0",
     repoUrl: "https://github.com/tjcisyourdady-gif/YuiDesk",
     settings: {},
     providers: [],
@@ -1437,10 +1437,35 @@
       music_dance: "听歌摇摆", shy_blush: "害羞捂脸", proud_pose: "得意叉腰",
       error: "出错", sleep: "打盹",
     };
-    document.querySelectorAll("#animPreviewGrid [data-state]").forEach((btn) => {
-      const st = btn.dataset.state;
-      btn.textContent = labelMap[st] || defaultLabels[st] || btn.textContent;
-    });
+    const gridEl = $("animPreviewGrid");
+    if (gridEl) {
+      // 移除上一个皮肤动态追加的专属预览按钮
+      gridEl.querySelectorAll('[data-dynamic-preview="1"]').forEach((el) => el.remove());
+      const existingStates = new Set();
+      gridEl.querySelectorAll("[data-state]").forEach((btn) => {
+        const st = btn.dataset.state;
+        existingStates.add(st);
+        btn.textContent = labelMap[st] || defaultLabels[st] || btn.textContent;
+      });
+      // 动态追加当前皮肤独有的扩展动作预览按钮（如蓝猫 Kit T. 的木桶泡温泉、翔虫飞跃、营地烤肉等）
+      const extraOrder = [
+        "wirebug_swing", "hot_spring", "fishing", "roast_meat",
+        "dango_cook", "paint_scroll", "cahoot_perch", "plunder_pilfer",
+      ];
+      const assets = (activeSkin && activeSkin.assets) || {};
+      const extraKeys = [
+        ...extraOrder.filter((k) => assets[k] && !existingStates.has(k)),
+        ...Object.keys(labelMap).filter((k) => assets[k] && !existingStates.has(k) && !extraOrder.includes(k)),
+      ];
+      for (const st of extraKeys) {
+        const btn = document.createElement("button");
+        btn.className = "btn-outline";
+        btn.dataset.state = st;
+        btn.dataset.dynamicPreview = "1";
+        btn.textContent = labelMap[st] || st;
+        gridEl.appendChild(btn);
+      }
+    }
   }
 
   function renderPersonaManager() {

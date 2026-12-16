@@ -283,6 +283,7 @@ class PetWindow(QWidget):
     clicked_chat = Signal()
     care_triggered = Signal()
     head_patted = Signal()
+    fortune_triggered = Signal()
     files_eaten_completed = Signal(int)
     new_chat_triggered = Signal()
     web_search_toggled = Signal(bool)
@@ -577,6 +578,72 @@ class PetWindow(QWidget):
             raw = min(raw, max_box)
         return raw
 
+    def _apply_skin_accent_styles(self) -> None:
+        """同步悬停浮条与拖拽选择卡的主题色到当前角色皮肤（如蓝猫 Kit T. 靛蓝 #4A569E）."""
+        ac = self._skin_accent()
+        hex_c = ac.name()
+        r, g, b = ac.red(), ac.green(), ac.blue()
+        if self._dock is not None:
+            self._dock.setStyleSheet(
+                f"""
+                #actionDock {{
+                    background-color: rgba(255, 253, 250, 246);
+                    border: 1px solid rgba({r}, {g}, {b}, 145);
+                    border-radius: 15px;
+                }}
+                QPushButton {{
+                    background: transparent;
+                    border: none;
+                    border-radius: 10px;
+                    padding: 4px 10px;
+                    font-family: "Microsoft YaHei UI";
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: #2B2F36;
+                }}
+                QPushButton:hover {{
+                    background-color: {hex_c};
+                    color: #FFFFFF;
+                }}
+                """
+            )
+        if self._drop_choice_dock is not None:
+            self._drop_choice_dock.setStyleSheet(
+                f"""
+                #dropChoiceDock {{
+                    background-color: rgba(255, 253, 250, 252);
+                    border: 1.5px solid {hex_c};
+                    border-radius: 16px;
+                }}
+                QPushButton {{
+                    background-color: #F6F2EC;
+                    border: 1px solid #E4DDD4;
+                    border-radius: 10px;
+                    padding: 5px 14px;
+                    font-family: "Microsoft YaHei UI";
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    color: #22252A;
+                }}
+                QPushButton:hover {{
+                    background-color: {hex_c};
+                    border-color: {hex_c};
+                    color: #FFFFFF;
+                }}
+                QPushButton#btnCancelDrop {{
+                    background: transparent;
+                    border: none;
+                    padding: 4px 6px;
+                    color: #888E99;
+                    font-weight: 500;
+                }}
+                QPushButton#btnCancelDrop:hover {{
+                    background: transparent;
+                    color: {hex_c};
+                }}
+                """
+            )
+
     def apply_settings(self, settings: dict[str, Any]) -> None:
         old_top = bool(self._settings.get("pet_always_on_top", False))
         old_w, old_h = self.width(), self.height()
@@ -584,6 +651,7 @@ class PetWindow(QWidget):
         self._skin = get_skin(settings.get("active_skin_id", "default_sprite"))
         self._pixmap_cache.clear()
         self._current_asset_path = ""
+        self._apply_skin_accent_styles()
         self._reload_media_for_state(self._state)
 
         pet_sz = self._pet_box_size()
@@ -692,8 +760,21 @@ class PetWindow(QWidget):
                 self._state_reset_at = now + 3.2
             elif state == "error":
                 self._state_reset_at = now + 4.8
-            elif state in ("sit_swing", "music_dance", "shy_blush", "proud_pose"):
-                self._state_reset_at = now + 4.5
+            elif state in (
+                "sit_swing",
+                "music_dance",
+                "shy_blush",
+                "proud_pose",
+                "wirebug_swing",
+                "hot_spring",
+                "fishing",
+                "roast_meat",
+                "dango_cook",
+                "paint_scroll",
+                "cahoot_perch",
+                "plunder_pilfer",
+            ):
+                self._state_reset_at = now + 4.8
             else:
                 self._state_reset_at = 0.0
         self._reload_media_for_state(state)
@@ -729,21 +810,15 @@ class PetWindow(QWidget):
         if state == "file_catch":
             return assets.get("file_catch") or assets.get("happy") or assets.get("idle", "")
         if state == "idle":
-            # 饿肚子时仅在待机轮播里偶尔展示 grumpy 提醒，不再永久覆盖霸气默认待机姿势
+            # 饿肚子时仅在待机轮播里偶尔展示 grumpy 提醒，不再永久覆盖默认待机姿势
             if self._idle_submode == "hungry" and assets.get("hungry"):
                 return assets["hungry"]
             if self._idle_submode == "guitar" and assets.get("practice_guitar"):
                 return assets["practice_guitar"]
-            if self._idle_submode == "tea" and assets.get("tea"):
-                return assets["tea"]
-            if self._idle_submode == "stretch" and assets.get("stretch"):
-                return assets["stretch"]
             if self._idle_submode == "study" and assets.get("study_desk"):
                 return assets["study_desk"]
-            if self._idle_submode == "sit_swing" and assets.get("sit_swing"):
-                return assets["sit_swing"]
-            if self._idle_submode == "music_dance" and assets.get("music_dance"):
-                return assets["music_dance"]
+            if self._idle_submode not in ("", "normal") and assets.get(self._idle_submode):
+                return assets[self._idle_submode]
             if (t % 3.4) > 3.26 and assets.get("idle_blink"):
                 return assets["idle_blink"]
             return assets.get("idle", "")
@@ -900,6 +975,27 @@ class PetWindow(QWidget):
         self._idle_submode = "normal"
         self._reload_media_for_state(self._state)
 
+    def _pick_skin_bubble(self, key: str, fallback: str = "") -> str:
+        lines = (self._skin.get("bubbles") or {}).get(key) or []
+        if isinstance(lines, list) and lines:
+            return str(random.choice(lines))
+        return fallback
+
+    def _pick_idle_or_time_bubble(self) -> str:
+        time_map = self._skin.get("time_bubbles") or {}
+        if isinstance(time_map, dict) and time_map and random.random() < 0.35:
+            hr = time.localtime().tm_hour
+            bucket = (
+                "morning" if 6 <= hr <= 10 else
+                "noon" if 11 <= hr <= 13 else
+                "evening" if 17 <= hr <= 20 else
+                "late_night" if (hr >= 23 or hr <= 4) else ""
+            )
+            tlines = time_map.get(bucket) if bucket else None
+            if isinstance(tlines, list) and tlines:
+                return str(random.choice(tlines))
+        return self._pick_skin_bubble("idle", "")
+
     def _on_idle_director(self) -> None:
         if self._state != "idle" or self._dragging:
             return
@@ -910,31 +1006,54 @@ class PetWindow(QWidget):
             self._settings.get("pet_auto_walk", True)
             and not self._attached_panel_open
             and self._edge_side is None
-            and roll < 0.22
+            and roll < 0.20
         ):
             self._start_stroll()
             return
-        if self._is_hungry and roll < 0.34:
+
+        extra_bubble = ""
+        idle_extras = self._skin.get("idle_extras") or []
+        assets = self._skin.get("assets") or {}
+        if self._is_hungry and roll < 0.30:
             self._idle_submode = "hungry"
-        elif roll < 0.44:
+        elif idle_extras and roll < 0.62:
+            # 优先轮播当前角色专属扩展演出（如蓝猫 Kit T. 泡温泉、钓鱼、烤肉、福木兔、翔虫飞跃等）
+            valid_extras = []
+            for entry in idle_extras:
+                st = entry.get("state") if isinstance(entry, dict) else str(entry)
+                if st and assets.get(st):
+                    valid_extras.append(entry)
+            if valid_extras:
+                picked = random.choice(valid_extras)
+                if isinstance(picked, dict):
+                    self._idle_submode = str(picked.get("state") or "normal")
+                    extra_bubble = str(picked.get("bubble") or "")
+                else:
+                    self._idle_submode = str(picked)
+            else:
+                self._idle_submode = "normal"
+        elif roll < 0.70:
             self._idle_submode = "sit_swing"
-        elif roll < 0.56:
+        elif roll < 0.77:
             self._idle_submode = "music_dance"
-        elif roll < 0.68:
+        elif roll < 0.84:
             self._idle_submode = "guitar"
-        elif roll < 0.78:
+        elif roll < 0.90:
             self._idle_submode = "tea"
-        elif roll < 0.86:
+        elif roll < 0.94:
             self._idle_submode = "stretch"
-        elif roll < 0.92:
+        elif roll < 0.97:
             self._idle_submode = "study"
         else:
             self._idle_submode = "normal"
 
-        if self._settings.get("pet_idle_bubbles", True) and not self._bubble_text and random.random() < 0.28:
-            lines = (self._skin.get("bubbles") or {}).get("idle") or []
-            if lines:
-                self.show_bubble(random.choice(lines), duration=3.8)
+        if self._settings.get("pet_idle_bubbles", True) and not self._bubble_text:
+            if extra_bubble and random.random() < 0.55:
+                self.show_bubble(extra_bubble, duration=4.2)
+            elif random.random() < 0.32:
+                line = self._pick_idle_or_time_bubble()
+                if line:
+                    self.show_bubble(line, duration=4.0)
 
     def _pet_draw_rect(self) -> QRectF:
         pet_sz = float(self._pet_box_size())
@@ -1072,6 +1191,48 @@ class PetWindow(QWidget):
             scale_y = 1.0 + math.sin(t * 2.2) * 0.012
         elif self._state == "hover":
             dy = -3.0 + math.sin(t * 4.5) * 2.0
+        elif self._effective_visual_state() == "wirebug_swing":
+            # 翔虫空中秋千摆荡
+            swing = math.sin(t * 3.4)
+            dx = swing * 8.0
+            dy = -10.0 + abs(swing) * 4.5
+            rot = -swing * 10.0
+        elif self._effective_visual_state() == "hot_spring":
+            # 木桶温泉：温柔漂浮起伏
+            dy = math.sin(t * 1.8) * 1.6
+            scale_y = 1.0 + math.sin(t * 1.8) * 0.015
+            rot = math.sin(t * 1.2) * 1.2
+        elif self._effective_visual_state() == "fishing":
+            # 垂钓轻晃 + 偶尔拉竿微抖
+            tug = 1.0 if (t % 3.6) > 3.15 else 0.0
+            rot = math.sin(t * 1.9) * 1.8 - tug * math.sin(t * 24.0) * 3.2
+            dy = math.sin(t * 1.9) * 1.2 - tug * 2.0
+        elif self._effective_visual_state() == "roast_meat":
+            # 匀速摇动烤肉手柄节奏
+            crank = math.sin(t * 5.2)
+            rot = crank * 2.2
+            dy = -abs(crank) * 1.6
+        elif self._effective_visual_state() == "dango_cook":
+            # 捣兔团子有节奏的举槌敲击
+            pound = abs(math.sin(t * 5.8))
+            dy = -pound * 7.5
+            rot = math.sin(t * 5.8) * 5.2
+            scale_y = 1.0 + pound * 0.025
+            scale_x = 1.0 - pound * 0.018
+        elif self._effective_visual_state() == "paint_scroll":
+            # 运笔绘画微微前倾摇晃
+            rot = math.sin(t * 2.8) * 2.4
+            dy = math.sin(t * 2.8) * 1.2
+        elif self._effective_visual_state() == "cahoot_perch":
+            # 怕惊动头顶福木兔，极轻柔呼吸微晃
+            dy = math.sin(t * 2.1) * 1.4
+            rot = math.sin(t * 1.5) * 1.5
+        elif self._effective_visual_state() == "plunder_pilfer":
+            # 抱着大宝袋兴冲冲小跑
+            dash = math.sin(t * 9.0)
+            dy = -abs(dash) * 6.5
+            rot = dash * 4.5
+            dx = math.sin(t * 4.5) * 3.0
 
         # 底部柔和阴影 / 接文件提示光环（扒在屏幕边缘和拖拽时不画地面阴影）
         if self._state == "file_catch":
@@ -1153,12 +1314,42 @@ class PetWindow(QWidget):
         c = QColor(str((self._skin or {}).get("accent_color") or "#E56B4D"))
         return c if c.isValid() else QColor("#E56B4D")
 
+    def _effective_visual_state(self) -> str:
+        """返回当前实际呈现的视觉动作状态（含待机轮播子模式，用于匹配对应粒子特效与动作曲线）."""
+        if self._state == "idle":
+            if self._idle_submode == "guitar":
+                return "practice_guitar"
+            if self._idle_submode == "study":
+                return "study_desk"
+            if self._idle_submode not in ("", "normal"):
+                return self._idle_submode
+        return self._state
+
+    def _draw_mini_heart(self, painter: QPainter, x: float, y: float, s: float, color: QColor) -> None:
+        path = QPainterPath()
+        path.moveTo(x, y + s * 0.35)
+        path.cubicTo(x - s * 1.1, y - s * 0.45, x - s * 0.55, y - s * 1.15, x, y - s * 0.35)
+        path.cubicTo(x + s * 0.55, y - s * 1.15, x + s * 1.1, y - s * 0.45, x, y + s * 0.35)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color)
+        painter.drawPath(path)
+
     def _paint_state_vfx_back(
         self, painter: QPainter, cx: float, cy: float, char_w: int, char_h: int, t: float
     ) -> None:
-        """在角色身后绘制柔和呼吸光环/扫描波纹/出结果礼花冲击环."""
-        state = self._state
-        if state not in ("thinking", "searching", "reading", "speaking", "happy"):
+        """在角色身后绘制柔和呼吸光环/扫描波纹/温泉暖雾/太鼓音波/出结果礼花冲击环."""
+        state = self._effective_visual_state()
+        if state not in (
+            "thinking",
+            "searching",
+            "reading",
+            "speaking",
+            "happy",
+            "practice_guitar",
+            "hot_spring",
+            "wirebug_swing",
+            "roast_meat",
+        ):
             return
         accent = self._skin_accent()
         painter.save()
@@ -1176,15 +1367,44 @@ class PetWindow(QWidget):
             painter.setBrush(grad)
             painter.drawEllipse(QPointF(cx, cy - char_h * 0.08), rad, rad)
         elif state == "searching":
-            # 两道交替扩散的雷达检索波纹环
+            # 两道交替扩散的雷达检索波纹环（蓝猫 Kit T. 使用青绿翔虫光环）
+            ring_base = QColor("#2EC4B6") if self._skin.get("id") == "kit_t" else accent
             for i in range(2):
                 p = ((t * 0.85) + i * 0.5) % 1.0
                 r = char_w * (0.28 + p * 0.34)
-                col = QColor(accent)
-                col.setAlpha(int((1.0 - p) * 145))
+                col = QColor(ring_base)
+                col.setAlpha(int((1.0 - p) * 155))
                 painter.setPen(QPen(col, 2.0, Qt.PenStyle.DashLine))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawEllipse(QPointF(cx, cy - char_h * 0.04), r, r * 0.88)
+        elif state == "practice_guitar":
+            # 应援太鼓 / 演奏金光强化音波扩散环
+            for i in range(2):
+                p = ((t * 1.15) + i * 0.5) % 1.0
+                r = char_w * (0.24 + p * 0.36)
+                col = QColor(255, 198, 86, int((1.0 - p) * 165))
+                painter.setPen(QPen(col, 2.2))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(QPointF(cx, cy + char_h * 0.04), r, r * 0.86)
+        elif state == "wirebug_swing":
+            # 青绿翔虫风环背光
+            rad = max(char_w, char_h) * 0.42
+            grad = QRadialGradient(QPointF(cx, cy - char_h * 0.14), rad)
+            grad.setColorAt(0.0, QColor(46, 213, 195, 58))
+            grad.setColorAt(1.0, QColor(46, 213, 195, 0))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(grad)
+            painter.drawEllipse(QPointF(cx, cy - char_h * 0.14), rad, rad)
+        elif state in ("hot_spring", "roast_meat"):
+            # 温泉/篝火暖橘柔光
+            rad = max(char_w, char_h) * 0.44
+            grad = QRadialGradient(QPointF(cx, cy + char_h * 0.12), rad)
+            c0 = QColor(255, 184, 108, 60) if state == "roast_meat" else QColor(140, 210, 255, 48)
+            grad.setColorAt(0.0, c0)
+            grad.setColorAt(1.0, QColor(255, 184, 108, 0))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(grad)
+            painter.drawEllipse(QPointF(cx, cy + char_h * 0.12), rad, rad)
         elif state == "happy":
             age = max(0.0, time.perf_counter() - self._state_entered_at)
             if age < 1.05:
@@ -1207,24 +1427,44 @@ class PetWindow(QWidget):
     def _paint_state_vfx_front(
         self, painter: QPainter, cx: float, cy: float, char_w: int, char_h: int, t: float
     ) -> None:
-        """在角色周围绘制思考云朵+跳动三点、检索飞星、阅读光符、输出声波、出结果礼花爆发."""
-        state = self._state
-        if state not in ("thinking", "searching", "reading", "speaking", "happy"):
+        """绘制思考/检索/阅读/输出/庆祝及角色专属状态（治疗泡泡、温泉蒸汽、翔虫萤光、烤肉火星、爆桶引信等）前景特效."""
+        state = self._effective_visual_state()
+        supported = (
+            "thinking",
+            "searching",
+            "reading",
+            "speaking",
+            "happy",
+            "tea",
+            "pet_head",
+            "proud_pose",
+            "study_desk",
+            "sleep",
+            "error",
+            "wirebug_swing",
+            "hot_spring",
+            "fishing",
+            "roast_meat",
+            "dango_cook",
+            "paint_scroll",
+            "cahoot_perch",
+            "plunder_pilfer",
+        )
+        if state not in supported:
             return
         accent = self._skin_accent()
+        is_kit_t = self._skin.get("id") == "kit_t"
         painter.save()
         if state == "thinking":
             # 右上方精致思考云泡 + 依次弹跳的 3 个思考小圆点 + 2 颗缓慢闪烁的灵感星
             bx = cx + char_w * 0.30
             by = cy - char_h * 0.38 + math.sin(t * 3.0) * 2.5
-            # 衔接小气泡
             painter.setPen(QPen(QColor(accent.red(), accent.green(), accent.blue(), 165), 1.3))
             painter.setBrush(QColor(255, 253, 248, 242))
             painter.drawEllipse(QPointF(bx - 16, by + 16), 3.4, 3.4)
             painter.drawEllipse(QPointF(bx - 10, by + 10), 4.8, 4.8)
             pill = QRectF(bx - 8, by - 12, 34, 20)
             painter.drawRoundedRect(pill, 10, 10)
-            # 三个依次跳动的思考点
             painter.setPen(Qt.PenStyle.NoPen)
             for idx in range(3):
                 phase = (t * 4.5 - idx * 0.65) % (math.pi * 2)
@@ -1233,7 +1473,6 @@ class PetWindow(QWidget):
                 dot_col.setAlpha(155 + int(bounce * 25))
                 painter.setBrush(dot_col)
                 painter.drawEllipse(QPointF(pill.left() + 8.5 + idx * 8.5, pill.center().y() - bounce * 0.7), 2.5, 2.5)
-            # 左上角两颗微闪的灵感四角星
             for sx, sy, sp, sz in [
                 (cx - char_w * 0.34, cy - char_h * 0.34, 3.2, 6.2),
                 (cx - char_w * 0.42, cy - char_h * 0.18, 4.4, 4.5),
@@ -1242,17 +1481,16 @@ class PetWindow(QWidget):
                 self._draw_four_point_star(painter, sx, sy, sz * tw, QColor(255, 210, 88, int(230 * tw)))
 
         elif state == "searching":
-            # 3 颗围绕旋转的发光侦察光点
+            # 3 颗围绕旋转的发光侦察光点（蓝猫采用青翠翔虫光点）
             for i in range(3):
                 ang = t * 2.8 + i * (math.pi * 2 / 3)
                 ox = cx + math.cos(ang) * char_w * 0.42
                 oy = cy - char_h * 0.06 + math.sin(ang) * char_h * 0.32
-                col = QColor(accent if i % 2 == 0 else "#FFD166")
-                col.setAlpha(220)
+                col = QColor("#2EC4B6" if is_kit_t else accent) if i % 2 == 0 else QColor("#FFD166")
+                col.setAlpha(225)
                 self._draw_four_point_star(painter, ox, oy, 5.5, col)
 
         elif state == "reading":
-            # 缓缓上升的柔和阅读星符，表现专注消化内容
             for i in range(4):
                 p = ((t * 0.55) + i * 0.25) % 1.0
                 side = -1 if i % 2 == 0 else 1
@@ -1263,7 +1501,6 @@ class PetWindow(QWidget):
                 self._draw_four_point_star(painter, rx, ry, 4.8 + (i % 2) * 1.4, col)
 
         elif state == "speaking":
-            # 角色侧边 3 条律动声波弧 + 漂浮小音符/灵光点（正在流式输出回复）
             wx = cx + char_w * 0.36
             wy = cy - char_h * 0.16
             for i in range(3):
@@ -1273,7 +1510,6 @@ class PetWindow(QWidget):
                 col.setAlpha(155 + int(bar_p * 95))
                 painter.setPen(QPen(col, 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                 painter.drawLine(QPointF(wx + i * 5.5, wy - bh / 2.0), QPointF(wx + i * 5.5, wy + bh / 2.0))
-            # 轻盈浮起的小亮点
             for i in range(2):
                 p = ((t * 0.9) + i * 0.5) % 1.0
                 alpha = int(math.sin(p * math.pi) * 215)
@@ -1286,7 +1522,6 @@ class PetWindow(QWidget):
                 )
 
         elif state == "happy":
-            # 结果出炉瞬间：14 颗彩色礼花/金星从中心绽放 + 持续闪烁庆祝四角星！
             age = max(0.0, time.perf_counter() - self._state_entered_at)
             palette = ["#FFD166", "#FF7A59", "#69DB7C", "#74C0FC", "#F783AC", "#FFE066", "#A78BFA"]
             if age < 1.8:
@@ -1309,7 +1544,6 @@ class PetWindow(QWidget):
                         painter.rotate(t * 240.0 + i * 35.0)
                         painter.drawRoundedRect(QRectF(-3.4, -1.8, 6.8, 3.6), 1.4, 1.4)
                         painter.restore()
-            # 持续闪耀的 4 颗庆祝金星
             for i, (ox, oy, spd, sz) in enumerate([
                 (-0.36, -0.34, 5.2, 6.6),
                 (0.38, -0.30, 6.0, 6.2),
@@ -1324,6 +1558,173 @@ class PetWindow(QWidget):
                     sz * tw,
                     QColor(255, 214, 92, int(235 * tw)),
                 )
+
+        elif state == "tea":
+            # 漂浮上升的透明治疗泡泡（蓝猫标志性治疗泡泡特效）
+            for i in range(6):
+                p = ((t * 0.48) + i * 0.17) % 1.0
+                side = -1 if i % 2 == 0 else 1
+                bx = cx + side * char_w * (0.22 + (i % 3) * 0.08) + math.sin(t * 2.5 + i * 1.4) * 5.0
+                by = cy + char_h * 0.16 - p * char_h * 0.62
+                r = 4.2 + (i % 3) * 2.2
+                alpha = int(math.sin(p * math.pi) * 200)
+                if is_kit_t:
+                    painter.setPen(QPen(QColor(82, 232, 190, alpha), 1.3))
+                    painter.setBrush(QColor(150, 255, 224, int(alpha * 0.42)))
+                else:
+                    painter.setPen(QPen(QColor(255, 220, 170, alpha), 1.2))
+                    painter.setBrush(QColor(255, 245, 230, int(alpha * 0.35)))
+                painter.drawEllipse(QPointF(bx, by), r, r)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(255, 255, 255, int(alpha * 0.85)))
+                painter.drawEllipse(QPointF(bx - r * 0.32, by - r * 0.32), max(1.1, r * 0.25), max(1.1, r * 0.25))
+
+        elif state == "pet_head":
+            # 摸摸头 / 猫尾草逗猫：上升软萌小爱心
+            for i in range(4):
+                p = ((t * 0.72) + i * 0.25) % 1.0
+                hx = cx + (-0.28 + i * 0.19) * char_w + math.sin(t * 3.5 + i) * 4.0
+                hy = cy - char_h * 0.18 - p * char_h * 0.34
+                alpha = int(math.sin(p * math.pi) * 235)
+                col = QColor("#FF7A90" if i % 2 == 0 else "#FFB3C1")
+                col.setAlpha(alpha)
+                self._draw_mini_heart(painter, hx, hy, 5.2 + (i % 2) * 1.4, col)
+
+        elif state == "proud_pose" and is_kit_t:
+            # 举大爆桶 G 顶部滋滋燃烧的引信火花！
+            fx = cx + char_w * 0.18
+            fy = cy - char_h * 0.42
+            for i in range(5):
+                p = ((t * 2.2) + i * 0.2) % 1.0
+                ang = -math.pi * 0.85 + i * 0.42 + math.sin(t * 9 + i) * 0.2
+                sx = fx + math.cos(ang) * (4.0 + p * 16.0)
+                sy = fy + math.sin(ang) * (4.0 + p * 16.0) + p * p * 7.0
+                alpha = int((1.0 - p) * 245)
+                col = QColor("#FFD166" if i % 2 == 0 else "#FF6B35")
+                col.setAlpha(alpha)
+                self._draw_four_point_star(painter, sx, sy, 4.2 * (1.0 - p * 0.4), col)
+
+        elif state == "study_desk" and is_kit_t:
+            # 猫式击龙枪枪尖蓄力金光星芒
+            tx = cx - char_w * 0.36
+            ty = cy - char_h * 0.14
+            tw = 0.55 + 0.45 * abs(math.sin(t * 8.0))
+            self._draw_four_point_star(painter, tx, ty, 8.5 * tw, QColor(255, 220, 96, int(235 * tw)))
+            self._draw_four_point_star(painter, tx - 6, ty - 8, 4.2 * tw, QColor(255, 250, 190, int(220 * tw)))
+
+        elif state == "wirebug_swing":
+            # 翔虫飞跃：青翠萤火流光星点
+            for i in range(6):
+                p = ((t * 0.95) + i * 0.16) % 1.0
+                wx = cx + char_w * (0.28 - p * 0.66) + math.sin(t * 4 + i) * 5.0
+                wy = cy - char_h * (0.34 - p * 0.42)
+                alpha = int(math.sin(p * math.pi) * 235)
+                col = QColor(64, 245, 215, alpha) if i % 2 == 0 else QColor(180, 255, 240, alpha)
+                self._draw_four_point_star(painter, wx, wy, 4.4 + (i % 2) * 1.5, col)
+
+        elif state == "hot_spring":
+            # 木桶泡温泉：柔和上升的白色蒸汽云圈
+            for i in range(4):
+                p = ((t * 0.42) + i * 0.25) % 1.0
+                sx = cx + (-0.22 + i * 0.15) * char_w + math.sin(p * 6.0 + i) * 5.0
+                sy = cy - char_h * 0.10 - p * char_h * 0.44
+                alpha = int(math.sin(p * math.pi) * 145)
+                r = 5.5 + p * 6.5
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(255, 255, 255, alpha))
+                painter.drawEllipse(QPointF(sx, sy), r, r * 0.72)
+
+        elif state == "fishing":
+            # 炎火村钓鱼：水面波纹 + 鱼上钩瞬间金色 "!"
+            rx = cx + char_w * 0.36
+            ry = cy + char_h * 0.28
+            for i in range(2):
+                p = ((t * 0.75) + i * 0.5) % 1.0
+                alpha = int((1.0 - p) * 160)
+                painter.setPen(QPen(QColor(116, 192, 252, alpha), 1.5))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(QPointF(rx, ry), 5.0 + p * 16.0, 2.2 + p * 5.5)
+            if (t % 3.6) > 3.05:
+                painter.setFont(QFont("Microsoft YaHei UI", 11, QFont.Weight.Bold))
+                painter.setPen(QColor("#FF922B"))
+                painter.drawText(QRectF(rx - 10, ry - 40, 20, 20), Qt.AlignmentFlag.AlignCenter, "!")
+
+        elif state == "roast_meat":
+            # 怪猎烤肉架：篝火上升温暖火星与金光
+            for i in range(5):
+                p = ((t * 0.95) + i * 0.2) % 1.0
+                fx = cx - char_w * 0.20 + math.sin(t * 5.0 + i * 1.7) * 9.0
+                fy = cy + char_h * 0.22 - p * char_h * 0.44
+                alpha = int(math.sin(p * math.pi) * 235)
+                col = QColor("#FF8833" if i % 2 == 0 else "#FFD166")
+                col.setAlpha(alpha)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(col)
+                painter.drawEllipse(QPointF(fx, fy), 2.3, 2.3)
+
+        elif state == "dango_cook":
+            # 茶馆捣团子：粉/白/绿三色团子星光
+            dango_cols = ["#F783AC", "#FFF8EC", "#69DB7C"]
+            for i in range(4):
+                p = ((t * 0.85) + i * 0.25) % 1.0
+                dx = cx + (0.04 + (i % 3) * 0.14) * char_w + math.sin(t * 4 + i) * 4.0
+                dy = cy + char_h * 0.12 - p * char_h * 0.48
+                alpha = int(math.sin(p * math.pi) * 230)
+                col = QColor(dango_cols[i % 3])
+                col.setAlpha(alpha)
+                self._draw_four_point_star(painter, dx, dy, 4.8, col)
+
+        elif state == "paint_scroll":
+            # 水芸绘本画画：靛蓝墨光与金星
+            for i in range(4):
+                p = ((t * 0.6) + i * 0.25) % 1.0
+                px = cx + (-0.28 + i * 0.18) * char_w
+                py = cy + char_h * 0.14 - p * char_h * 0.44
+                alpha = int(math.sin(p * math.pi) * 220)
+                col = QColor(accent.red(), accent.green(), accent.blue(), alpha) if i % 2 == 0 else QColor(255, 212, 102, alpha)
+                self._draw_four_point_star(painter, px, py, 4.6, col)
+
+        elif state == "cahoot_perch":
+            # 福木兔贴贴：温柔爱心与漂浮小金星
+            for i in range(3):
+                p = ((t * 0.58) + i * 0.33) % 1.0
+                hx = cx + (-0.18 + i * 0.20) * char_w + math.sin(t * 2.4 + i) * 4.0
+                hy = cy - char_h * 0.28 - p * char_h * 0.24
+                alpha = int(math.sin(p * math.pi) * 225)
+                if i == 1:
+                    self._draw_mini_heart(painter, hx, hy, 4.8, QColor(255, 138, 160, alpha))
+                else:
+                    self._draw_four_point_star(painter, hx, hy, 4.5, QColor(255, 216, 110, alpha))
+
+        elif state == "plunder_pilfer":
+            # 随从隐秘队扛宝袋：身后飞舞金币光点与天鳞青光
+            for i in range(5):
+                p = ((t * 1.1) + i * 0.2) % 1.0
+                px = cx + char_w * (0.28 - p * 0.65)
+                py = cy + char_h * (0.04 - (i % 3) * 0.08) + math.sin(p * 6 + i) * 5.0
+                alpha = int(math.sin(p * math.pi) * 240)
+                col = QColor("#FFD166" if i % 2 == 0 else "#66D9E8")
+                col.setAlpha(alpha)
+                self._draw_four_point_star(painter, px, py, 4.8, col)
+
+        elif state == "sleep":
+            # 漂浮小 Zzz
+            painter.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
+            for i in range(3):
+                p = ((t * 0.45) + i * 0.33) % 1.0
+                zx = cx + char_w * 0.22 + p * 14.0
+                zy = cy - char_h * 0.14 - p * 26.0
+                alpha = int(math.sin(p * math.pi) * 200)
+                painter.setPen(QColor(accent.red(), accent.green(), accent.blue(), alpha))
+                painter.drawText(QPointF(zx, zy), "Z" if i == 2 else "z")
+
+        elif state == "error":
+            # 绕头顶旋转的晕眩小黄星
+            for i in range(3):
+                ang = t * 4.5 + i * (math.pi * 2 / 3)
+                sx = cx + math.cos(ang) * char_w * 0.28
+                sy = cy - char_h * 0.38 + math.sin(ang) * 7.0
+                self._draw_four_point_star(painter, sx, sy, 5.2, QColor(255, 212, 74, 235))
         painter.restore()
 
     def _make_bitten_pixmap(self, pix: QPixmap, bite_stage: int) -> QPixmap:
@@ -1546,7 +1947,8 @@ class PetWindow(QWidget):
         by = 4.0
 
         box = QRectF(bx, by, bw, bh)
-        painter.setPen(QPen(QColor(229, 107, 77, 130), 1.1))
+        ac = self._skin_accent()
+        painter.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 150), 1.15))
         painter.setBrush(QColor(255, 253, 250, 246))
         painter.drawRoundedRect(box, 10, 10)
         painter.setPen(QColor("#2B2F36"))
@@ -1613,6 +2015,9 @@ class PetWindow(QWidget):
                 if self._state != "drag":
                     self._state = "drag"
                     self._edge_side = None
+                    drag_tip = self._pick_skin_bubble("drag", "")
+                    if drag_tip and not self._bubble_text:
+                        self.show_bubble(drag_tip, duration=2.2)
             self._drag_vx = float(gpos.x() - self._last_drag_x)
             self._last_drag_x = gpos.x()
             self.move(new_pos)
@@ -1668,14 +2073,14 @@ class PetWindow(QWidget):
             self.move(avail.left(), self.y())
             self._edge_side = "left"
             self._state = "peek_left"
-            self.show_bubble("偷偷看你", duration=2.4)
+            self.show_bubble(self._pick_skin_bubble("peek", "偷偷看你"), duration=2.6)
             self.moved.emit()
             return True
         if pet_right >= avail.right() - 34:
             self.move(avail.right() - self.width() + 1, self.y())
             self._edge_side = "right"
             self._state = "peek_right"
-            self.show_bubble("偷偷看你", duration=2.4)
+            self.show_bubble(self._pick_skin_bubble("peek", "偷偷看你"), duration=2.6)
             self.moved.emit()
             return True
         return False
@@ -1693,7 +2098,8 @@ class PetWindow(QWidget):
             if self._drop_choice_dock is not None:
                 self._drop_choice_dock.hide()
             self._state = "file_catch"
-            tip = f"啊— 准备接住 {len(urls)} 个文件" if len(urls) > 1 else "啊— 松手给我吧"
+            custom_catch = self._pick_skin_bubble("file_catch", "")
+            tip = f"啊— 准备接住 {len(urls)} 个文件" if len(urls) > 1 else (custom_catch or "啊— 松手给我吧")
             self.show_bubble(tip, duration=4.0)
 
     def dragLeaveEvent(self, event) -> None:  # type: ignore[override]
@@ -1895,8 +2301,9 @@ class PetWindow(QWidget):
         self._state = "eating"
         fname = self._eat_queue[0][1]
         short = fname[:10] + ("..." if len(fname) > 10 else "")
-        tip = f"开吃啦 (1/{self._eat_total}) {short}" if self._eat_total > 1 else f"一口一口吃掉 {short}"
-        self.show_bubble(tip, duration=2.3)
+        eat_line = self._pick_skin_bubble("eat", "")
+        tip = f"开吃啦 (1/{self._eat_total}) {short}" if self._eat_total > 1 else (eat_line or f"一口一口吃掉 {short}")
+        self.show_bubble(tip, duration=2.4)
 
     def _on_choose_read(self) -> None:
         if self._drop_choice_dock is not None:
@@ -1925,19 +2332,22 @@ class PetWindow(QWidget):
     # ---------- 极简右键菜单 ----------
 
     def _show_context_menu(self, global_pos: QPoint) -> None:
+        ac = self._skin_accent()
+        hex_c = ac.name()
+        r, g, b = ac.red(), ac.green(), ac.blue()
         menu = QMenu(self)
         menu.setStyleSheet(
-            """
-            QMenu {
+            f"""
+            QMenu {{
                 background: #FFFFFF;
                 border: 1px solid #E5DFD6;
                 border-radius: 9px;
                 padding: 5px;
                 font-family: "Microsoft YaHei UI";
                 font-size: 12.5px;
-            }
-            QMenu::item { padding: 6px 18px; border-radius: 6px; color: #1F2328; }
-            QMenu::item:selected { background: #FDF0EC; color: #E56B4D; }
+            }}
+            QMenu::item {{ padding: 6px 18px; border-radius: 6px; color: #1F2328; }}
+            QMenu::item:selected {{ background: rgba({r}, {g}, {b}, 26); color: {hex_c}; }}
             """
         )
 
@@ -1948,6 +2358,45 @@ class PetWindow(QWidget):
         a_care = QAction("桌宠养成", self)
         a_care.triggered.connect(lambda: self.care_triggered.emit())
         menu.addAction(a_care)
+
+        # 角色专属动作表演子菜单（支持蓝猫 Kit T. 炎火村绝技表演与巧使神签占卜）
+        showcase = self._skin.get("showcase_actions") or []
+        showcase_title = self._skin.get("showcase_title") or "角色动作表演"
+        show_menu = menu.addMenu(showcase_title)
+        if showcase:
+            for item in showcase:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name") or item.get("state") or "表演")
+                kind = str(item.get("kind") or "state")
+                act = QAction(name, self)
+                if kind == "fortune":
+                    act.triggered.connect(lambda _=False: self.fortune_triggered.emit())
+                else:
+                    st_name = str(item.get("state") or "happy")
+                    bub = str(item.get("bubble") or "")
+                    dur = float(item.get("duration") or 4.6)
+                    act.triggered.connect(
+                        lambda _=False, s=st_name, b_txt=bub, d=dur: self.set_timed_state(s, b_txt, d)
+                    )
+                show_menu.addAction(act)
+        else:
+            a_fort = QAction("今日运势抽签", self)
+            a_fort.triggered.connect(lambda _=False: self.fortune_triggered.emit())
+            show_menu.addAction(a_fort)
+            labels = self._skin.get("state_labels") or {}
+            for st_key, def_name in [
+                ("music_dance", "听歌摇摆"),
+                ("practice_guitar", "才艺表演"),
+                ("tea", "悠闲茶歇"),
+                ("proud_pose", "得意亮相"),
+                ("shy_blush", "害羞卖萌"),
+            ]:
+                act = QAction(str(labels.get(st_key) or def_name), self)
+                act.triggered.connect(
+                    lambda _=False, s=st_key, n=str(labels.get(st_key) or def_name): self.set_timed_state(s, f"{n}中~", 4.4)
+                )
+                show_menu.addAction(act)
 
         a_new = QAction("开启新对话", self)
         a_new.triggered.connect(lambda: self.new_chat_triggered.emit())

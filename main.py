@@ -259,12 +259,33 @@ def main() -> int:
     pet.moved.connect(lambda: (chat.sync_to_pet(pet), care_win.sync_to_pet(pet)))
 
     def _on_head_patted() -> None:
+        from app.skins import get_skin
+
         res = care.perform_action("pet")
-        pet.set_timed_state(str(res.get("pet_state") or "pet_head"), str(res.get("bubble") or "被摸头好舒服"), 3.2)
+        skin = get_skin(db.get_settings().get("active_skin_id", "default_sprite"))
+        pet_ov = ((skin.get("care_overrides") or {}).get("actions") or {}).get("pet") or {}
+        bub = str(pet_ov.get("bubble") or res.get("bubble") or "被摸头好舒服")
+        pet.set_timed_state(str(res.get("pet_state") or "pet_head"), bub, 3.6)
         pet.set_hungry_flag(bool(res.get("state", {}).get("is_hungry")))
         care_win.refresh()
 
     pet.head_patted.connect(_on_head_patted)
+
+    def _on_fortune_triggered() -> None:
+        from app.skins import get_skin
+
+        skin = get_skin(db.get_settings().get("active_skin_id", "default_sprite"))
+        ov = skin.get("care_overrides") or {}
+        tiers = ov.get("fortune_tiers") if isinstance(ov.get("fortune_tiers"), list) else None
+        res = care.perform_action("fortune", fortune_tiers=tiers)
+        pet.set_timed_state(
+            str(res.get("pet_state") or "thinking"),
+            str(res.get("bubble") or res.get("message") or "占卜完成！"),
+            float(res.get("duration") or 4.8),
+        )
+        care_win.refresh()
+
+    pet.fortune_triggered.connect(_on_fortune_triggered)
 
     def _on_files_eaten(count: int) -> None:
         st = care.reward_file_eaten(count)
