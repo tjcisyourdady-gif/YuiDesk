@@ -1022,3 +1022,49 @@ class PetCareEngine:
             updated = conn.execute("SELECT * FROM pet_care_state WHERE id = 1").fetchone()
             assert updated is not None
             return self._serialize(updated)
+
+    def reward_board_game(self, game_name: str, difficulty: str, outcome: str) -> dict[str, Any]:
+        """对弈结束时给桌宠发放金币、亲密经验与心情奖励."""
+        win_table = {
+            "easy": (10, 14),
+            "medium": (18, 24),
+            "hard": (30, 40),
+            "master": (50, 65),
+        }
+        base_coins, base_exp = win_table.get(difficulty, (18, 24))
+        if outcome == "win":
+            gain_coins, gain_exp, gain_mood = base_coins, base_exp, 16
+            label = f"下{game_name}获胜"
+        elif outcome == "draw":
+            gain_coins, gain_exp, gain_mood = max(6, base_coins // 2), max(10, base_exp // 2), 12
+            label = f"下{game_name}弈和"
+        else:
+            gain_coins, gain_exp, gain_mood = 4, 8, 8
+            label = f"和助手切磋了一局{game_name}"
+
+        with self._lock, self._connect() as conn:
+            row = self._apply_time_decay(conn)
+            mood = _clamp(float(row["mood"]) + gain_mood)
+            coins = int(row["coins"]) + gain_coins
+            level, exp, leveled_up = self._add_exp(int(row["level"]), int(row["exp"]), gain_exp)
+            summary = f"{label}（零花钱+{gain_coins}，经验+{gain_exp}，心情+{gain_mood}）"
+            logs = self._append_log(json.loads(row["logs_json"] or "[]"), summary)
+            conn.execute(
+                """
+                UPDATE pet_care_state
+                SET mood = ?, coins = ?, level = ?, exp = ?, logs_json = ?, last_tick_at = ?
+                WHERE id = 1
+                """,
+                (mood, coins, level, exp, json.dumps(logs, ensure_ascii=False), time.time()),
+            )
+            updated = conn.execute("SELECT * FROM pet_care_state WHERE id = 1").fetchone()
+            assert updated is not None
+            return {
+                "coins": gain_coins,
+                "exp": gain_exp,
+                "mood": gain_mood,
+                "leveled_up": leveled_up,
+                "level": level,
+                "summary": summary,
+                "state": self._serialize(updated),
+            }

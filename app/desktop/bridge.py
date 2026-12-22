@@ -12,6 +12,10 @@ class DesktopBridge(QObject):
     pet_timed_state_requested = Signal(str, str, float)
     # 独立养成浮窗控制: "toggle" | "show" | "hide"
     care_window_requested = Signal(str)
+    # 独立棋艺对弈窗口控制: "toggle" | "show" | "hide"
+    board_window_requested = Signal(str)
+    # 刷新养成面板数据（如对弈结算获得奖励后）
+    care_refresh_requested = Signal()
     # 桌宠配置/皮肤变更
     pet_settings_changed = Signal(dict)
     # 切换聊天窗模式: mode ("dialog" | "hide" | "toggle" | "settings")

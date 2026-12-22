@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YuiDesk 棋艺对弈</title>
+  <link rel="stylesheet" href="/static/board.css" />
+</head>
+<body>
+  <div class="board-app">
+    <!-- 顶部棋种切换栏 -->
+    <header class="top-bar">
+      <div class="brand-area">
+        <span class="brand-badge">棋艺室</span>
+        <nav class="game-tabs" id="gameTabs" role="tablist">
+          <button class="game-tab active" data-game="gomoku" type="button">五子棋</button>
+          <button class="game-tab" data-game="go" type="button">围棋</button>
+          <button class="game-tab" data-game="chess" type="button">国际象棋</button>
+          <button class="game-tab" data-game="xiangqi" type="button">中国象棋</button>
+        </nav>
+      </div>
+      <div class="top-tools">
+        <span class="status-pill" id="turnStatusPill">轮到你落子</span>
+        <button class="tool-btn" id="btnFlipBoard" type="button" title="翻转棋盘视角">翻转</button>
+        <button class="tool-btn active-tool" id="btnTauntToggle" type="button" title="开启或关闭对弈主动挑衅嘲讽">挑衅: 开</button>
+        <button class="tool-btn" id="btnSoundToggle" type="button" title="切换落子音效">音效: 开</button>
+      </div>
+    </header>
+
+    <!-- 主工作区：左侧高清棋盘 + 右侧助手陪伴与控制面板 -->
+    <main class="main-layout">
+      <section class="stage-panel">
+        <div class="board-stage" id="boardStage">
+          <div class="board-frame" id="boardFrame">
+            <canvas id="boardCanvas"></canvas>
+
+            <!-- 国际象棋升变选择浮层 -->
+            <div class="promo-overlay hidden" id="promoOverlay">
+              <div class="promo-card">
+                <div class="promo-title">兵已到达底线，请选择升变棋子</div>
+                <div class="promo-grid" id="promoGrid">
+                  <button class="promo-btn" data-promo="Q" type="button">后 Q</button>
+                  <button class="promo-btn" data-promo="R" type="button">车 R</button>
+                  <button class="promo-btn" data-promo="B" type="button">象 B</button>
+                  <button class="promo-btn" data-promo="N" type="button">马 N</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 对局结束浮条 -->
+            <div class="result-banner hidden" id="resultBanner">
+              <div class="result-main">
+                <div class="result-title" id="resultTitle">对局结束</div>
+                <div class="result-sub" id="resultSub"></div>
+              </div>
+              <button class="primary-btn" id="btnPlayAgain" type="button">再来一局</button>
+            </div>
+          </div>
+
+          <!-- 棋盘角落全身跳脸挑衅演出层（pointer-events:none 绝不阻挡点击落子） -->
+          <div class="board-cutin hidden" id="boardTauntCutin">
+            <div class="cutin-burst"></div>
+            <div class="cutin-sticker">
+              <span class="cutin-badge" id="cutinBadge">😂 爆笑抓漏</span>
+              <span class="cutin-pop" id="cutinPopText">哈哈哈哈哈!</span>
+            </div>
+            <img class="cutin-sprite" id="cutinPetImg" alt="挑衅演出" />
+          </div>
+        </div>
+        <div class="stage-footer" id="stageFooter">
+          <span id="gameDescText">15×15 标准棋盘，连五即胜</span>
+          <span id="thinkTimeText" class="muted-meta"></span>
+        </div>
+      </section>
+
+      <!-- 右侧控制与助手伴玩栏 -->
+      <aside class="side-panel">
+        <!-- 桌宠全身伴玩舞台卡片 -->
+        <div class="panel-card companion-card">
+          <div class="companion-top-row">
+            <div class="companion-title-left">
+              <span class="companion-name" id="petNameLabel">助手</span>
+              <span class="diff-chip" id="currentDiffChip">进阶 ★★</span>
+            </div>
+            <button class="poke-btn" id="btnPokeTaunt" type="button" title="主动向助手放狠话互呛">回怼挑衅</button>
+          </div>
+
+          <!-- 全身实时动态角色舞台（点击全身即可戳它互呛！） -->
+          <div class="pet-stage" id="petStage" title="点击或戳一戳全身角色互呛！">
+            <div class="stage-aura" id="stageAura"></div>
+            <div class="stage-shadow"></div>
+            <span class="stage-comic-mark hidden" id="stageComicMark">💢</span>
+            <span class="stage-float-tag hidden" id="stageFloatTag">略略略~</span>
+            <span class="stage-think-dots hidden" id="stageThinkDots"><i></i><i></i><i></i></span>
+            <img class="pet-full-sprite" id="petAvatarImg" alt="桌宠全身形象" />
+            <span class="stage-match-pill" id="matchSideInfo">你执黑先手 · 第 0 手</span>
+          </div>
+
+          <div class="speech-bubble" id="speechBubbleBox">
+            <span class="taunt-inline-badge hidden" id="tauntInlineBadge">😏 挑衅中</span>
+            <span id="petSpeech">棋盘摆好啦！来一局轻松又精彩的切磋吧~</span>
+          </div>
+        </div>
+
+        <!-- 难度与开局设置 -->
+        <div class="panel-card setup-card">
+          <div class="card-label-row">
+            <span class="card-label">难度档位</span>
+            <span class="reward-hint" id="rewardHint">胜局 +18 零花钱</span>
+          </div>
+          <div class="diff-grid" id="diffGrid">
+            <button class="diff-btn" data-diff="easy" type="button">
+              <span class="diff-name">入门</span>
+              <span class="diff-stars">★</span>
+            </button>
+            <button class="diff-btn active" data-diff="medium" type="button">
+              <span class="diff-name">进阶</span>
+              <span class="diff-stars">★★</span>
+            </button>
+            <button class="diff-btn" data-diff="hard" type="button">
+              <span class="diff-name">高手</span>
+              <span class="diff-stars">★★★</span>
+            </button>
+            <button class="diff-btn" data-diff="master" type="button">
+              <span class="diff-name">大师</span>
+              <span class="diff-stars">★★★★</span>
+            </button>
+          </div>
+          <div class="diff-desc" id="diffDesc">具备攻防意识与经典开局，有来有回</div>
+
+          <div class="option-row">
+            <span class="opt-label">执子顺序</span>
+            <div class="seg-group" id="sideSegGroup"></div>
+          </div>
+
+          <div class="option-row hidden" id="goSizeRow">
+            <span class="opt-label">棋盘路数</span>
+            <div class="seg-group" id="goSizeGroup">
+              <button class="seg-btn" data-size="9" type="button">9路</button>
+              <button class="seg-btn active" data-size="13" type="button">13路</button>
+              <button class="seg-btn" data-size="19" type="button">19路</button>
+            </div>
+          </div>
+
+          <div class="action-grid">
+            <button class="primary-btn" id="btnNewGame" type="button">新开一局</button>
+            <button class="outline-btn" id="btnUndo" type="button">悔棋</button>
+            <button class="outline-btn" id="btnHint" type="button">提示</button>
+            <button class="outline-btn danger-outline" id="btnResign" type="button">认输</button>
+          </div>
+
+          <!-- 围棋专属操作行 -->
+          <div class="go-actions hidden" id="goActionsRow">
+            <button class="outline-btn" id="btnGoPass" type="button">停一手 (Pass)</button>
+            <button class="outline-btn" id="btnGoScore" type="button">形势判断</button>
+          </div>
+        </div>
+
+        <!-- 实时局势（提子/吃子/目数） -->
+        <div class="panel-card info-card hidden" id="extraInfoCard">
+          <div class="card-label-row">
+            <span class="card-label" id="extraInfoTitle">对局信息</span>
+            <span class="muted-meta" id="extraInfoSub"></span>
+          </div>
+          <div class="extra-info-body" id="extraInfoBody"></div>
+        </div>
+
+        <!-- 着法记录与战绩 -->
+        <div class="panel-card history-card">
+          <div class="card-label-row">
+            <span class="card-label">着法记录</span>
+            <span class="stats-pill" id="statsPill">本档 0胜 0和 0负</span>
+          </div>
+          <div class="move-list" id="moveList">
+            <div class="move-empty">落子后将在此记录棋谱</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <div class="toast-msg hidden" id="toastMsg"></div>
+  </div>
+
+  <script src="/static/board.js"></script>
+</body>
+</html>

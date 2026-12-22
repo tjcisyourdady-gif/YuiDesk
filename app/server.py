@@ -21,6 +21,14 @@ from pydantic import BaseModel
 from app.database import Database
 from app.desktop.bridge import DesktopBridge
 from app.doc_parser import process_uploaded_file
+from app.games import (
+    DIFFICULTIES,
+    GAMES_META,
+    PLAYER_POKE_LINES,
+    BoardGameManager,
+    build_taunt_payload,
+    pick_voice,
+)
 from app.kimi_cli_bridge import (
     get_kimi_cli_models,
     get_kimi_cli_status,
@@ -115,6 +123,23 @@ class CareRenameBody(BaseModel):
     name: str
 
 
+class BoardNewBody(BaseModel):
+    game: str = "gomoku"
+    difficulty: str = "medium"
+    player_side: str = ""
+    board_size: int = 13
+
+
+class BoardMoveBody(BaseModel):
+    move: dict[str, Any]
+
+
+class BoardTauntBody(BaseModel):
+    reason: str = "idle"  # idle | poke
+    wait_sec: int = 12
+    player_line: str = ""
+
+
 @dataclass
 class ActiveRun:
     """单个会话的独立后台运行上下文（与 SSE 连接解耦，切换项目/模式绝不中断）."""
@@ -168,9 +193,11 @@ def create_app(
     bridge: DesktopBridge | None = None,
     care: PetCareEngine | None = None,
     port: int | None = None,
+    board_mgr: BoardGameManager | None = None,
 ) -> FastAPI:
     app = FastAPI(title="YuiDesk Local Backend")
     care_engine = care or PetCareEngine()
+    board_manager = board_mgr or BoardGameManager()
     update_manager = UpdateManager()
     active_runs: dict[str, ActiveRun] = {}
 
@@ -974,6 +1001,9 @@ def create_app(
             "music_dance": "戴着耳机听歌摇摆",
             "shy_blush": "呜哇，好害羞呀",
             "proud_pose": "哼哼，很厉害吧",
+            "taunt": "略略略~ 就这水平还想赢我呀？",
+            "taunt_laugh": "噗哈哈哈哈哈笑出眼泪了喵！",
+            "taunt_smug": "死鱼眼举牌：就这？菜就多练~",
             "wirebug_swing": "翔虫飞跃特技中~",
             "hot_spring": "热乎乎地泡木桶温泉中~",
             "fishing": "静静垂钓等鱼上钩~",
@@ -1178,6 +1208,366 @@ def create_app(
     def api_care_rename(body: CareRenameBody) -> dict[str, Any]:
         return care_engine.rename_pet(body.name)
 
+    # ---------- 棋艺对弈系统 API（五子棋 / 围棋 / 国际象棋 / 中国象棋） ----------
+
+    def _active_skin_info() -> dict[str, Any]:
+        skin = get_skin(db.get_settings().get("active_skin_id", "default_sprite"))
+        ov = skin.get("care_overrides") or {}
+        raw_name = str(ov.get("default_pet_name") or skin.get("name") or "小唯").split("（")[0].strip()
+        return {
+            "id": str(skin.get("id") or "default_sprite"),
+            "name": raw_name,
+            "accent_color": str(skin.get("accent_color") or "#E56B4D"),
+            "assets": skin.get("assets") or {},
+        }
+
+    def _emit_board_pet(pet_state: str, bubble: str, duration: float = 3.8) -> None:
+        if bridge is not None and pet_state:
+            bridge.pet_timed_state_requested.emit(pet_state, bubble, duration)
+
+    def _finalize_board_outcome(state: dict[str, Any], outcome: str | None, skin_id: str) -> tuple[dict[str, Any] | None, str, str, dict[str, Any] | None]:
+        if not outcome:
+            return None, "", "", None
+        reward = care_engine.reward_board_game(state["name"], state["difficulty"], outcome)
+        if bridge is not None:
+            bridge.care_refresh_requested.emit()
+        if outcome == "win":
+            comment = pick_voice(skin_id, "player_win")
+            pet_state = "shy_blush"
+            _emit_board_pet(pet_state, comment, 5.0)
+            return reward, comment, pet_state, None
+        if outcome == "draw":
+            comment = pick_voice(skin_id, "draw")
+            pet_state = "happy"
+            _emit_board_pet(pet_state, comment, 4.6)
+            return reward, comment, pet_state, None
+        streak = int(state.get("ai_win_streak") or 0)
+        if streak >= 2:
+            comment = pick_voice(skin_id, "taunt_win_streak", streak=streak)
+        else:
+            comment = pick_voice(skin_id, "ai_win")
+        taunt = build_taunt_payload("win")
+        pet_state = taunt["pose"]
+        _emit_board_pet(pet_state, comment, 5.4)
+        return reward, comment, pet_state, taunt
+
+    @app.get("/api/board/meta")
+    def api_board_meta() -> dict[str, Any]:
+        sk = _active_skin_info()
+        return {
+            "games": GAMES_META,
+            "difficulties": DIFFICULTIES,
+            "poke_lines": PLAYER_POKE_LINES,
+            "skin": {
+                "id": sk["id"],
+                "name": sk["name"],
+                "accent_color": sk["accent_color"],
+                "has_taunt_frames": bool(sk["assets"].get("taunt")),
+            },
+            "greeting": pick_voice(sk["id"], "start"),
+            "stats": board_manager.get_stats(),
+            "state": board_manager.get_state(),
+        }
+
+    @app.get("/api/board/avatar")
+    def api_board_avatar(state: str = "idle"):
+        sk = _active_skin_info()
+        assets = sk["assets"]
+        if state in ("taunt", "taunt_laugh", "taunt_smug"):
+            path_str = (
+                assets.get(state)
+                or assets.get("taunt")
+                or (assets.get("happy") if state == "taunt_laugh" else "")
+                or assets.get("proud_pose")
+                or assets.get("music_dance")
+                or assets.get("speaking")
+                or assets.get("idle")
+                or ""
+            )
+        else:
+            path_str = assets.get(state) or assets.get("idle") or ""
+        if path_str and Path(path_str).is_file():
+            return FileResponse(path_str)
+        raise HTTPException(status_code=404, detail="Avatar not found")
+
+    @app.get("/api/board/state")
+    def api_board_state() -> dict[str, Any]:
+        return {
+            "ok": True,
+            "state": board_manager.get_state(),
+            "stats": board_manager.get_stats(),
+        }
+
+    @app.post("/api/board/new")
+    def api_board_new(body: BoardNewBody) -> dict[str, Any]:
+        try:
+            st = board_manager.new_game(
+                game_id=body.game,
+                difficulty=body.difficulty,
+                player_side=body.player_side,
+                board_size=body.board_size,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        sk = _active_skin_info()
+        taunt = None
+        if st.get("difficulty") in ("hard", "master"):
+            comment = pick_voice(sk["id"], "taunt_opening")
+            taunt = build_taunt_payload("opening")
+            pet_state = taunt["pose"]
+            _emit_board_pet(pet_state, comment, 4.4)
+        else:
+            comment = pick_voice(sk["id"], "start")
+            pet_state = "taunt_smug" if sk["assets"].get("taunt_smug") else "happy"
+            _emit_board_pet(pet_state, comment, 3.6)
+        return {
+            "ok": True,
+            "state": st,
+            "stats": board_manager.get_stats(),
+            "comment": comment,
+            "pet_state": pet_state,
+            "taunt": taunt,
+        }
+
+    @app.post("/api/board/move")
+    def api_board_move(body: BoardMoveBody) -> dict[str, Any]:
+        try:
+            res = board_manager.player_move(body.move)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        sk = _active_skin_info()
+        st = res["state"]
+        mv_info = res["move_info"] or {}
+        outcome = res["outcome"]
+        eval_delta = float(res.get("eval_delta") or 0.0)
+        reward, comment, pet_state, taunt = _finalize_board_outcome(st, outcome, sk["id"])
+        if not comment:
+            # 玩家走出漏着 -> 当场狂笑嘲讽；玩家吃掉 AI 子或走出好棋 -> 死鸭子嘴硬反呛！
+            if eval_delta >= 12.0 and st.get("move_count", 0) >= 3:
+                comment = pick_voice(sk["id"], "taunt_blunder")
+                taunt = build_taunt_payload("blunder")
+                pet_state = taunt["pose"]
+                _emit_board_pet(pet_state, comment, 4.4)
+            elif (mv_info.get("event") in ("capture", "check") or eval_delta <= -14.0) and st.get("move_count", 0) >= 2:
+                comment = pick_voice(sk["id"], "taunt_bluster")
+                taunt = build_taunt_payload("bluster")
+                pet_state = taunt["pose"]
+                _emit_board_pet(pet_state, comment, 4.0)
+            elif st.get("ai_turn"):
+                comment = pick_voice(sk["id"], "thinking")
+                pet_state = "thinking"
+                _emit_board_pet("thinking", comment, 4.0)
+            else:
+                comment = pick_voice(sk["id"], "ai_move")
+                pet_state = "idle"
+        return {
+            "ok": True,
+            "state": st,
+            "move_info": mv_info,
+            "outcome": outcome,
+            "reward": reward,
+            "stats": board_manager.get_stats(),
+            "comment": comment,
+            "pet_state": pet_state,
+            "taunt": taunt,
+        }
+
+    @app.post("/api/board/ai-move")
+    async def api_board_ai_move() -> dict[str, Any]:
+        sk = _active_skin_info()
+        think_line = pick_voice(sk["id"], "thinking")
+        _emit_board_pet("thinking", think_line, 5.0)
+        res = await asyncio.to_thread(board_manager.compute_and_apply_ai_move)
+        if res.get("skipped"):
+            return {
+                "ok": True,
+                "skipped": True,
+                "state": res["state"],
+                "stats": board_manager.get_stats(),
+            }
+
+        st = res["state"]
+        mv_info = res["move_info"] or {}
+        outcome = res["outcome"]
+        eval_after = float(res.get("eval_after") or 0.0)
+        eval_delta = float(res.get("eval_delta") or 0.0)
+        reward, comment, pet_state, taunt = _finalize_board_outcome(st, outcome, sk["id"])
+        if not comment:
+            ev = str(mv_info.get("event") or "move")
+            mc = int(st.get("move_count") or 0)
+            if ev == "check":
+                comment = pick_voice(sk["id"], "check")
+                taunt = build_taunt_payload("check")
+                pet_state = taunt["pose"]
+                _emit_board_pet(pet_state, comment, 4.8)
+            elif ev == "threat":
+                comment = pick_voice(sk["id"], "threat")
+                taunt = build_taunt_payload("threat")
+                pet_state = taunt["pose"]
+                _emit_board_pet(pet_state, comment, 4.6)
+            elif ev == "capture":
+                comment = pick_voice(sk["id"], "capture")
+                taunt = build_taunt_payload("capture")
+                pet_state = taunt["pose"]
+                _emit_board_pet(pet_state, comment, 4.4)
+            elif ev == "pass":
+                comment = pick_voice(sk["id"], "pass")
+                pet_state = "taunt_smug"
+                _emit_board_pet(pet_state, comment, 3.4)
+            elif eval_delta >= 14.0 and mc >= 4:
+                comment = pick_voice(sk["id"], "taunt_blunder")
+                taunt = build_taunt_payload("blunder")
+                pet_state = taunt["pose"]
+                _emit_board_pet(pet_state, comment, 4.6)
+            elif eval_after >= 14.0 and mc >= 6 and (mc % 2 == 0):
+                comment = pick_voice(sk["id"], "taunt_advantage")
+                taunt = build_taunt_payload("advantage")
+                pet_state = taunt["pose"]
+                _emit_board_pet(pet_state, comment, 4.6)
+            elif mc >= 2 and (mc % 4 == 2):
+                # 常规回合也高频顺嘴阴阳怪气挑衅，存在感拉满！
+                comment = pick_voice(sk["id"], "taunt_sly")
+                taunt = build_taunt_payload("sly")
+                pet_state = taunt["pose"]
+                _emit_board_pet(pet_state, comment, 3.8)
+            else:
+                comment = pick_voice(sk["id"], "ai_move")
+                pet_state = "speaking"
+                _emit_board_pet("speaking", comment, 2.8)
+        return {
+            "ok": True,
+            "skipped": False,
+            "state": st,
+            "move": res.get("move"),
+            "move_info": mv_info,
+            "think_ms": res.get("think_ms", 0),
+            "outcome": outcome,
+            "reward": reward,
+            "stats": board_manager.get_stats(),
+            "comment": comment,
+            "pet_state": pet_state,
+            "taunt": taunt,
+        }
+
+    @app.post("/api/board/undo")
+    def api_board_undo() -> dict[str, Any]:
+        try:
+            st = board_manager.undo()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        sk = _active_skin_info()
+        u_cnt = int(st.get("undo_count") or 1)
+        if u_cnt <= 1:
+            comment = pick_voice(sk["id"], "taunt_undo_1")
+        else:
+            comment = pick_voice(sk["id"], "taunt_undo_many", n=u_cnt)
+        taunt = build_taunt_payload("undo")
+        pet_state = taunt["pose"]
+        _emit_board_pet(pet_state, comment, 4.6)
+        return {
+            "ok": True,
+            "state": st,
+            "stats": board_manager.get_stats(),
+            "comment": comment,
+            "pet_state": pet_state,
+            "taunt": taunt,
+        }
+
+    @app.post("/api/board/hint")
+    async def api_board_hint() -> dict[str, Any]:
+        try:
+            hint = await asyncio.to_thread(board_manager.compute_hint)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        sk = _active_skin_info()
+        comment = pick_voice(sk["id"], "taunt_hint")
+        taunt = build_taunt_payload("hint")
+        pet_state = taunt["pose"]
+        _emit_board_pet(pet_state, comment, 4.2)
+        return {
+            "ok": True,
+            "hint": hint,
+            "comment": comment,
+            "pet_state": pet_state,
+            "taunt": taunt,
+        }
+
+    @app.post("/api/board/taunt")
+    def api_board_taunt(body: BoardTauntBody) -> dict[str, Any]:
+        """主动挑衅触发器：支持超时催命挑衅（idle）与玩家主动互呛/戳身子（poke）."""
+        sk = _active_skin_info()
+        st = board_manager.get_state()
+        reason = (body.reason or "idle").strip().lower()
+        if reason == "poke":
+            pokes = board_manager.register_poke()
+            if pokes >= 3 and (pokes % 2 == 1):
+                comment = pick_voice(sk["id"], "taunt_poke_many", pokes=pokes)
+                taunt = build_taunt_payload("blunder")
+                taunt["badge"] = "💥 破防实锤"
+            else:
+                comment = pick_voice(sk["id"], "taunt_poke_reply")
+                taunt = build_taunt_payload("poke")
+            pet_state = taunt["pose"]
+            _emit_board_pet(pet_state, comment, 4.8)
+            return {
+                "ok": True,
+                "triggered": True,
+                "comment": comment,
+                "pet_state": pet_state,
+                "taunt": taunt,
+            }
+
+        if st.get("winner") or st.get("ai_turn"):
+            return {"ok": True, "triggered": False}
+        ctx = board_manager.get_banter_context()
+        if ctx["ai_advantage"] >= 14.0 and st.get("move_count", 0) >= 4:
+            comment = pick_voice(sk["id"], "taunt_advantage")
+            taunt = build_taunt_payload("advantage")
+        else:
+            comment = pick_voice(sk["id"], "taunt_idle")
+            taunt = build_taunt_payload("idle")
+        pet_state = taunt["pose"]
+        _emit_board_pet(pet_state, comment, 4.8)
+        return {
+            "ok": True,
+            "triggered": True,
+            "comment": comment,
+            "pet_state": pet_state,
+            "taunt": taunt,
+        }
+
+    @app.post("/api/board/resign")
+    def api_board_resign() -> dict[str, Any]:
+        res = board_manager.resign()
+        sk = _active_skin_info()
+        st = res["state"]
+        outcome = res["outcome"]
+        reward = care_engine.reward_board_game(st["name"], st["difficulty"], "loss") if outcome else None
+        if reward and bridge is not None:
+            bridge.care_refresh_requested.emit()
+        comment = pick_voice(sk["id"], "resign")
+        taunt = build_taunt_payload("win")
+        pet_state = taunt["pose"]
+        _emit_board_pet(pet_state, comment, 4.8)
+        return {
+            "ok": True,
+            "state": st,
+            "outcome": outcome,
+            "reward": reward,
+            "stats": board_manager.get_stats(),
+            "comment": comment,
+            "pet_state": pet_state,
+            "taunt": taunt,
+        }
+
+    @app.get("/api/board/score")
+    def api_board_score() -> dict[str, Any]:
+        try:
+            sc = board_manager.estimate_score()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return {"ok": True, "score": sc}
+
     @app.get("/api/kimi-cli/sessions")
     def api_kimi_cli_sessions() -> list[dict[str, Any]]:
         settings = db.get_settings()
@@ -1216,6 +1606,12 @@ def create_app(
             bridge.care_window_requested.emit("hide")
         elif action == "toggle_care" and bridge is not None:
             bridge.care_window_requested.emit("toggle")
+        elif action == "hide_board" and bridge is not None:
+            bridge.board_window_requested.emit("hide")
+        elif action == "show_board" and bridge is not None:
+            bridge.board_window_requested.emit("show")
+        elif action == "toggle_board" and bridge is not None:
+            bridge.board_window_requested.emit("toggle")
         elif action == "pick_project" and bridge is not None:
             bridge.pick_project_requested.emit()
         elif action == "screenshot" and bridge is not None:
@@ -1243,5 +1639,9 @@ def create_app(
         @app.get("/care")
         def care_page() -> FileResponse:
             return FileResponse(web_dir / "care.html")
+
+        @app.get("/board")
+        def board_page() -> FileResponse:
+            return FileResponse(web_dir / "board.html")
 
     return app

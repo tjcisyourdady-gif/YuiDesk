@@ -282,6 +282,7 @@ from app.skins import get_skin, list_skins
 class PetWindow(QWidget):
     clicked_chat = Signal()
     care_triggered = Signal()
+    board_triggered = Signal()
     head_patted = Signal()
     fortune_triggered = Signal()
     files_eaten_completed = Signal(int)
@@ -466,6 +467,7 @@ class PetWindow(QWidget):
         for label, cb in [
             ("对话", lambda: self.clicked_chat.emit()),
             ("养成", lambda: self.care_triggered.emit()),
+            ("下棋", lambda: self.board_triggered.emit()),
             ("文件", lambda: self.upload_triggered.emit()),
         ]:
             btn = QPushButton(label, dock)
@@ -765,6 +767,9 @@ class PetWindow(QWidget):
                 "music_dance",
                 "shy_blush",
                 "proud_pose",
+                "taunt",
+                "taunt_laugh",
+                "taunt_smug",
                 "wirebug_swing",
                 "hot_spring",
                 "fishing",
@@ -809,6 +814,20 @@ class PetWindow(QWidget):
             return assets.get("inspect_file") or assets.get("searching") or assets.get("reading") or assets.get("idle", "")
         if state == "file_catch":
             return assets.get("file_catch") or assets.get("happy") or assets.get("idle", "")
+        if state in ("taunt", "taunt_laugh", "taunt_smug"):
+            taunt_cycle = [assets[k] for k in ("taunt", "taunt_laugh", "taunt_smug") if assets.get(k)]
+            if state == "taunt" and len(taunt_cycle) >= 2:
+                elapsed = max(0.0, time.perf_counter() - self._state_entered_at)
+                return taunt_cycle[int(elapsed / 1.15) % len(taunt_cycle)]
+            if assets.get(state):
+                return assets[state]
+            return (
+                assets.get("taunt")
+                or assets.get("proud_pose")
+                or assets.get("music_dance")
+                or assets.get("speaking")
+                or assets.get("idle", "")
+            )
         if state == "idle":
             # 饿肚子时仅在待机轮播里偶尔展示 grumpy 提醒，不再永久覆盖默认待机姿势
             if self._idle_submode == "hungry" and assets.get("hungry"):
@@ -1170,6 +1189,33 @@ class PetWindow(QWidget):
             dy = -puff * 3.5
             scale_y = 1.0 + puff * 0.024
             rot = math.sin(t * 2.4) * 2.2
+        elif self._state in ("taunt", "taunt_laugh", "taunt_smug"):
+            # 超欠揍嘲讽挑衅：节奏扭肩晃身 + 弹跳狂笑 / 左右镜像贱舞
+            if self._state == "taunt_laugh":
+                cackle = math.sin(t * 16.0)
+                dx = math.sin(t * 8.0) * 5.0
+                dy = -abs(cackle) * 11.0
+                rot = math.sin(t * 10.5) * 9.5
+                scale_x = 1.0 + cackle * 0.045
+                scale_y = 1.0 - cackle * 0.042
+            elif self._state == "taunt_smug":
+                # 死鱼眼举牌左右轻晃冷笑
+                sway = math.sin(t * 5.2)
+                dx = sway * 5.5
+                dy = -abs(sway) * 3.5
+                rot = sway * 6.5
+                scale_y = 1.0 + abs(sway) * 0.025
+            else:
+                sway = math.sin(t * 10.5)
+                dx = sway * 8.5
+                dy = -abs(sway) * 9.5
+                rot = sway * 10.0
+                bounce = math.sin(t * 21.0)
+                scale_x = 1.0 + bounce * 0.042
+                scale_y = 1.0 - bounce * 0.036
+                # 无专属挑衅图的皮肤自动加入左右镜像摇摆贱舞，肢体张力拉满！
+                if not (self._skin.get("assets") or {}).get("taunt") and math.sin(t * 3.2) < 0:
+                    scale_x = -abs(scale_x)
         elif self._state == "thinking":
             rot = 3.2 + math.sin(t * 2.2) * 2.4
             dy = math.sin(t * 2.8) * 2.2
@@ -1345,6 +1391,9 @@ class PetWindow(QWidget):
             "reading",
             "speaking",
             "happy",
+            "taunt",
+            "taunt_laugh",
+            "taunt_smug",
             "practice_guitar",
             "hot_spring",
             "wirebug_swing",
@@ -1422,6 +1471,24 @@ class PetWindow(QWidget):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(grad)
             painter.drawEllipse(QPointF(cx, cy - char_h * 0.06), glow_r, glow_r)
+        elif state in ("taunt", "taunt_laugh", "taunt_smug"):
+            # 挑衅嘲讽专属炽热斗志脉冲光环与漫画放射冲击环
+            pulse = 0.90 + 0.12 * math.sin(t * 9.5)
+            rad = max(char_w, char_h) * 0.48 * pulse
+            grad = QRadialGradient(QPointF(cx, cy - char_h * 0.06), rad)
+            grad.setColorAt(0.0, QColor(255, 118, 56, 72))
+            grad.setColorAt(0.65, QColor(255, 200, 72, 34))
+            grad.setColorAt(1.0, QColor(255, 92, 68, 0))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(grad)
+            painter.drawEllipse(QPointF(cx, cy - char_h * 0.06), rad, rad)
+            for i in range(2):
+                p = ((t * 1.35) + i * 0.5) % 1.0
+                r_ring = char_w * (0.26 + p * 0.36)
+                ring_col = QColor(255, 98, 66, int((1.0 - p) * 165))
+                painter.setPen(QPen(ring_col, 2.2))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(QPointF(cx, cy - char_h * 0.04), r_ring, r_ring * 0.90)
         painter.restore()
 
     def _paint_state_vfx_front(
@@ -1438,6 +1505,9 @@ class PetWindow(QWidget):
             "tea",
             "pet_head",
             "proud_pose",
+            "taunt",
+            "taunt_laugh",
+            "taunt_smug",
             "study_desk",
             "sleep",
             "error",
@@ -1725,6 +1795,57 @@ class PetWindow(QWidget):
                 sx = cx + math.cos(ang) * char_w * 0.28
                 sy = cy - char_h * 0.38 + math.sin(ang) * 7.0
                 self._draw_four_point_star(painter, sx, sy, 5.2, QColor(255, 212, 74, 235))
+        elif state in ("taunt", "taunt_laugh", "taunt_smug"):
+            # 嘲讽挑衅漫画前景特效：跳动青筋十字 + 漂浮超欠揍短语胶囊 + 顽皮闪星
+            vx = cx - char_w * 0.34
+            vy = cy - char_h * 0.34 + math.sin(t * 11.0) * 2.5
+            vp = 0.88 + 0.16 * abs(math.sin(t * 7.5))
+            s = 7.6 * vp
+            painter.setPen(QPen(QColor("#E63946"), 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            for sx_dir, sy_dir in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+                arc_p = QPainterPath()
+                arc_p.moveTo(vx + sx_dir * s * 0.22, vy + sy_dir * s)
+                arc_p.quadTo(
+                    vx + sx_dir * s * 0.25,
+                    vy + sy_dir * s * 0.25,
+                    vx + sx_dir * s,
+                    vy + sy_dir * s * 0.22,
+                )
+                painter.drawPath(arc_p)
+
+            tags = (
+                ("哈哈哈哈", "笑死我了", "菜就多练")
+                if state == "taunt_laugh"
+                else (
+                    ("就这?", "急了急了", "汗流浃背")
+                    if state == "taunt_smug"
+                    else ("略略略~", "菜就多练", "急了急了", "就这?")
+                )
+            )
+            idx_tag = int(t * 0.95) % len(tags)
+            sub_p = (t * 0.95) % 1.0
+            tx = cx + char_w * 0.30 + math.sin(t * 5.5) * 3.5
+            ty = cy - char_h * 0.24 - sub_p * 20.0
+            t_alpha = int(math.sin(sub_p * math.pi) * 245)
+            if t_alpha > 15:
+                tag_rect = QRectF(tx - 28, ty - 11, 56, 21)
+                painter.setPen(QPen(QColor(230, 57, 70, t_alpha), 1.5))
+                painter.setBrush(QColor(255, 248, 232, int(t_alpha * 0.96)))
+                painter.drawRoundedRect(tag_rect, 9, 9)
+                painter.setPen(QColor(200, 35, 51, t_alpha))
+                painter.setFont(QFont("Microsoft YaHei UI", 8, QFont.Weight.Bold))
+                painter.drawText(tag_rect, Qt.AlignmentFlag.AlignCenter, tags[idx_tag])
+
+            for i in range(6):
+                p = ((t * 1.35) + i * 0.16) % 1.0
+                ang = -math.pi * 0.85 + i * 0.62 + math.sin(t * 4.5 + i) * 0.25
+                px = cx + math.cos(ang) * char_w * (0.32 + p * 0.16)
+                py = cy - char_h * 0.05 + math.sin(ang) * char_h * (0.28 + p * 0.14)
+                alpha = int(math.sin(p * math.pi) * 240)
+                col = QColor("#FF6B35" if i % 2 == 0 else "#FFD166")
+                col.setAlpha(alpha)
+                self._draw_four_point_star(painter, px, py, 5.0 + (i % 2) * 1.5, col)
         painter.restore()
 
     def _make_bitten_pixmap(self, pix: QPixmap, bite_stage: int) -> QPixmap:
@@ -2359,6 +2480,10 @@ class PetWindow(QWidget):
         a_care.triggered.connect(lambda: self.care_triggered.emit())
         menu.addAction(a_care)
 
+        a_board = QAction("棋艺对弈（五子棋 / 围棋 / 象棋）", self)
+        a_board.triggered.connect(lambda: self.board_triggered.emit())
+        menu.addAction(a_board)
+
         # 角色专属动作表演子菜单（支持蓝猫 Kit T. 炎火村绝技表演与巧使神签占卜）
         showcase = self._skin.get("showcase_actions") or []
         showcase_title = self._skin.get("showcase_title") or "角色动作表演"
@@ -2390,6 +2515,7 @@ class PetWindow(QWidget):
                 ("practice_guitar", "才艺表演"),
                 ("tea", "悠闲茶歇"),
                 ("proud_pose", "得意亮相"),
+                ("taunt", "挑衅嘲讽"),
                 ("shy_blush", "害羞卖萌"),
             ]:
                 act = QAction(str(labels.get(st_key) or def_name), self)

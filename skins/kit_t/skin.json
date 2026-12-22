@@ -1,6 +1,6 @@
 {
   "id": "kit_t",
-  "name": "怪物猎人崛起·水芸绘本猫 Kit T.（38 帧炎火村豪华版）",
+  "name": "怪物猎人崛起·水芸绘本猫 Kit T.（41 帧炎火村豪华版）",
   "author": "YuiDesk",
   "description": "100% 还原《怪物猎人崛起：曙光》水芸《狩猎指南书》官方「猫系列（Kit T.）」实机毛毡玩偶建模：高尖靛蓝猫耳头套、固定呆滞 oωo 玩偶脸、大圆球猫爪与深灰蓝忍者围巾。重磅扩充至 38 帧全动画（新增翔虫飞跃、木桶泡温泉、炎火村钓鱼、营地烤肉架、茶馆捣兔团子、水芸绘本画画、福木兔停肩、随从隐秘队扛宝袋），搭配巧使神签真·随机占卜、随从隐秘队寻宝、时段问候台词、专属炎火村蓝主题养成与全套粒子特效！",
   "render_mode": "image",
@@ -32,6 +32,9 @@
     "stretch": "玩木天蓼球",
     "shy_blush": "双爪捂脸呆萌",
     "proud_pose": "搬运大爆桶G",
+    "taunt": "摇扇吐舌挑衅",
+    "taunt_laugh": "飙泪狂笑嘲讽",
+    "taunt_smug": "斜眼举牌鄙视",
     "wirebug_swing": "翔虫飞跃",
     "hot_spring": "木桶泡温泉",
     "fishing": "炎火村钓鱼",
@@ -53,7 +56,10 @@
     { "id": "cahoot_perch", "kind": "state", "state": "cahoot_perch", "name": "福木兔停耳贴贴", "bubble": "oωo 福木兔把本喵的猫耳当成鸟窝了……一动不敢动喵。", "duration": 5.0 },
     { "id": "plunder_pilfer", "kind": "state", "state": "plunder_pilfer", "name": "收集猫扛大宝袋", "bubble": "oωo 趁怪物不注意摸了一整袋金币和天鳞跑路喵！", "duration": 4.8 },
     { "id": "tea", "kind": "state", "state": "tea", "name": "吹治疗泡泡", "bubble": "oωo 咕噜咕噜吹出一串发光治疗泡泡，猎人累了快戳一戳回血喵！", "duration": 4.8 },
-    { "id": "proud_pose", "kind": "state", "state": "proud_pose", "name": "高举大爆桶 G", "bubble": "oωo 眠爆准备就绪！高举大爆桶 G 待命中喵！", "duration": 4.6 }
+    { "id": "proud_pose", "kind": "state", "state": "proud_pose", "name": "高举大爆桶 G", "bubble": "oωo 眠爆准备就绪！高举大爆桶 G 待命中喵！", "duration": 4.6 },
+    { "id": "taunt", "kind": "state", "state": "taunt", "name": "挑衅三连击（摇扇/狂笑/举牌）", "bubble": "oωo 略略略~ 摇扇子、飙泪狂笑、举「就这?」木牌三连暴击，敢来下盘棋吗喵！", "duration": 5.4 },
+    { "id": "taunt_laugh", "kind": "state", "state": "taunt_laugh", "name": "捂肚飙泪狂笑", "bubble": "oωo 噗哈哈哈哈哈笑出蓝眼泪了喵！这操作也太下饭啦！", "duration": 4.6 },
+    { "id": "taunt_smug", "kind": "state", "state": "taunt_smug", "name": "死鱼眼举牌「就这?」", "bubble": "oωo 就这？就这？本猫连眼皮都懒得抬起来看你喵~", "duration": 4.6 }
   ],
   "idle_extras": [
     { "state": "hot_spring", "bubble": "oωo 忙完一阵先泡个炎火村热温泉缓一缓喵~" },
@@ -270,6 +276,9 @@
     "music_dance": "music_dance.png",
     "shy_blush": "shy_blush.png",
     "proud_pose": "proud_pose.png",
+    "taunt": "taunt.png",
+    "taunt_laugh": "taunt_laugh.png",
+    "taunt_smug": "taunt_smug.png",
     "wirebug_swing": "wirebug_swing.png",
     "hot_spring": "hot_spring.png",
     "fishing": "fishing.png",

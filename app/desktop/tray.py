@@ -34,6 +34,7 @@ class TrayManager:
         on_toggle_pet,
         on_open_settings,
         on_quit,
+        on_toggle_board=None,
     ) -> None:
         self._tray = QSystemTrayIcon(create_app_icon(), parent)
         self._tray.setToolTip("YuiDesk (Alt+Space 唤醒对话)")
@@ -42,6 +43,11 @@ class TrayManager:
         a_chat = QAction("打开/收起对话 (Alt+Space)", menu)
         a_chat.triggered.connect(on_toggle_chat)
         menu.addAction(a_chat)
+
+        if on_toggle_board is not None:
+            a_board = QAction("棋艺对弈（五子棋 / 围棋 / 象棋）", menu)
+            a_board.triggered.connect(on_toggle_board)
+            menu.addAction(a_board)
 
         a_shot = QAction("区域截屏提问 (Alt+S)", menu)
         a_shot.triggered.connect(on_screenshot)

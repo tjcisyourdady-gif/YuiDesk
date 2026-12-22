@@ -17,6 +17,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from app.database import Database
+from app.desktop.board_window import BoardWindow
 from app.desktop.bridge import DesktopBridge
 from app.desktop.care_window import CareWindow
 from app.desktop.chat_window import ChatWindow
@@ -143,6 +144,8 @@ def main() -> int:
     chat.setWindowIcon(app_icon)
     care_win = CareWindow(base_url, always_on_top=init_top)
     care_win.setWindowIcon(app_icon)
+    board_win = BoardWindow(base_url)
+    board_win.setWindowIcon(app_icon)
     screenshot = ScreenshotOverlay()
 
     # 临时置顶状态：从托盘/快捷键唤醒对话框时，桌宠和对话框一起浮到最上层；关闭对话后自动回落到桌面层
@@ -210,11 +213,23 @@ def main() -> int:
             care_win.toggle_near_pet(pet)
 
     bridge.care_window_requested.connect(_on_care_window)
+    bridge.care_refresh_requested.connect(care_win.refresh)
+
+    def _on_board_window(action: str) -> None:
+        if action == "hide":
+            board_win.hide_window()
+        elif action == "show":
+            board_win.show_window()
+        else:
+            board_win.toggle_window()
+
+    bridge.board_window_requested.connect(_on_board_window)
 
     def _on_settings_changed(new_settings: dict[str, Any]) -> None:
         pet.apply_settings(new_settings)
         _sync_layer_windows()
         care_win.refresh()
+        board_win.refresh()
         _set_windows_startup(bool(new_settings.get("launch_at_startup", False)))
         _register_hotkeys(new_settings)
         poll_sec = max(15, min(600, int(new_settings.get("care_poll_interval_sec", 60) or 60)))
@@ -256,6 +271,7 @@ def main() -> int:
 
     pet.clicked_chat.connect(lambda: chat.toggle_under_pet(pet))
     pet.care_triggered.connect(lambda: care_win.toggle_near_pet(pet))
+    pet.board_triggered.connect(board_win.toggle_window)
     pet.moved.connect(lambda: (chat.sync_to_pet(pet), care_win.sync_to_pet(pet)))
 
     def _on_head_patted() -> None:
@@ -372,6 +388,7 @@ def main() -> int:
         pet.apply_settings(updated)
         chat.dispatch_event("sync_settings", {"settings": updated})
         care_win.refresh()
+        board_win.refresh()
         sk = get_skin(skin_id)
         pet.set_state("happy", f"已切换为 {sk.get('name', skin_id).split('（')[0]}")
 
@@ -502,7 +519,7 @@ def main() -> int:
                 QLocalServer.removeServer(instance_key)
         except Exception:
             pass
-        for w in (chat, care_win, pet):
+        for w in (chat, care_win, board_win, pet):
             try:
                 w.hide()
                 w.close()
@@ -520,6 +537,7 @@ def main() -> int:
         on_toggle_pet=lambda: pet.hide() if pet.isVisible() else pet.show(),
         on_open_settings=lambda: (_clear_temp_float(), chat.show_settings()),
         on_quit=_quit_app,
+        on_toggle_board=board_win.toggle_window,
     )
     pet.quit_triggered.connect(_quit_app)
     bridge.quit_requested.connect(_quit_app)

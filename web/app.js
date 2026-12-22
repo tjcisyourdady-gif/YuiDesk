@@ -1,6 +1,6 @@
 (() => {
   const state = {
-    appVersion: "1.6.0",
+    appVersion: "1.7.0",
     repoUrl: "https://github.com/tjcisyourdady-gif/YuiDesk",
     settings: {},
     providers: [],

@@ -41,6 +41,9 @@ PET_STATES = [
     "music_dance",
     "shy_blush",
     "proud_pose",
+    "taunt",
+    "taunt_laugh",
+    "taunt_smug",
 ]
 
 IMAGE_SUFFIXES = (".gif", ".png", ".webp", ".svg", ".jpg", ".jpeg")
